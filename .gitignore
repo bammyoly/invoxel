@@ -1,0 +1,26 @@
+node_modules/
+.env
+.env.local
+dist/
+build/
+artifacts/
+cache/
+typechain-types/
+*.log
+.DS_Store
+.pdftest/
+.pagetest/
+
+# Root-level notes. Of the markdown at the top level only README.md is part of
+# the repository — everything else is working material: how to run it, how it
+# was built, what is left to do, and the copy handed to the judges.
+guide.md
+ANALYSIS.md
+PLAN.md
+description.md
+
+# Recording aids — not part of the deliverable
+script.md
+*.mp4
+*.mov
+screenshots/

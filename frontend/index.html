@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#faf6ef" />
+
+    <title>INVOXEL — stablecoin invoicing without the gas barrier</title>
+    <meta
+      name="description"
+      content="Issue and settle tUSD8 invoices on the QDay Aevum testnet. Your client signs a message and a relayer pays the gas — so they can pay while holding no gas token at all."
+    />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="INVOXEL — stablecoin invoicing without the gas barrier" />
+    <meta
+      property="og:description"
+      content="Gasless invoice settlement on QDay Aevum. Built for humans and AI agents."
+    />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!--
+      Inter and JetBrains Mono carry the typographic hierarchy. The font stacks
+      fall back to system faces, so a blocked font request degrades rather than
+      breaking the design.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <!--
+      Applies the stored theme before React mounts. Without this a dark-theme
+      user gets a cream flash on every load, which is the fastest way to make a
+      theme switcher feel broken.
+    -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('invoxel-theme');
+          var theme = stored === 'light' || stored === 'dark'
+            ? stored
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.setAttribute('data-theme', theme);
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      })();
+    </script>
+
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

@@ -1,0 +1,283 @@
+// INVOXEL — PostgreSQL schema
+//
+// Scope note: donations and webhooks are deliberately absent. This build is
+// invoices only (single + itemized), with Telegram as the audit channel and
+// an MCP server as the agent surface.
+//
+// Amounts are stored as strings holding the raw 6-decimal integer, never as
+// floats. tUSD8 has 6 decimals, so every on-chain value is an integer number
+// of micro-dollars; JS numbers cannot carry those losslessly past 2^53 and
+// Prisma's Decimal round-trips awkwardly through JSON. Strings in, BigInt at
+// the edges, formatted once at the API boundary.
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Invoices
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Mirrors InvoiceRouter.InvoiceStatus
+enum InvoiceStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+/// Mirrors InvoiceRouter.InvoiceType
+enum InvoiceKind {
+  SINGLE
+  MULTI
+}
+
+/// Mirrors InvoiceRouter.Rail — which settlement path a payment took.
+enum Rail {
+  DIRECT
+  PERMIT
+  AUTHORIZATION
+}
+
+model Invoice {
+  /// bytes32 invoice id, 0x-prefixed lowercase hex
+  id        String        @id
+  creator   String
+  recipient String
+  kind      InvoiceKind
+  status    InvoiceStatus @default(PENDING)
+
+  title String
+  memo  String @default("")
+
+  itemCount Int @default(1)
+  paidItems Int @default(0)
+
+  /// Raw 6-dp integers as strings.
+  totalAmount String
+  paidAmount  String @default("0")
+
+  /// Unix seconds. 0 / null means no deadline.
+  dueAt     BigInt?
+  createdAt BigInt
+
+  createdAtBlock BigInt
+  createdTxHash  String
+
+  paidAt      BigInt?
+  paidTxHash  String?
+  cancelledAt BigInt?
+  expiredAt   BigInt?
+
+  items InvoiceItem[]
+
+  indexedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([creator])
+  @@index([recipient])
+  @@index([status])
+  @@index([createdAt])
+  // Dashboard and explorer both page by "newest first for this wallet".
+  @@index([creator, createdAt])
+  @@index([recipient, createdAt])
+}
+
+model InvoiceItem {
+  id        Int    @id @default(autoincrement())
+  invoiceId String
+  /// Position within the invoice — matches the on-chain item index.
+  itemIndex Int
+
+  description String
+  /// Raw 6-dp integer as a string.
+  amount      String
+
+  paid       Boolean @default(false)
+  paidBy     String?
+  paidAt     BigInt?
+  paidTxHash String?
+  rail       Rail?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, itemIndex])
+  @@index([invoiceId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Indexer
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Last block successfully processed, per logical stream. Survives restarts;
+/// without it the indexer would rescan from the deploy block every boot.
+model IndexerCursor {
+  key       String   @id
+  lastBlock BigInt
+  updatedAt DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Telegram — audit and control channel (day 7)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model TelegramLink {
+  wallet     String  @id
+  chatId     String  @unique
+  username   String?
+  firstName  String?
+  linkedAt   BigInt
+  mutedUntil BigInt?
+  /// JSON blob of per-event notification toggles.
+  prefs      Json    @default("{}")
+
+  /// The API key the user registered with /apikey, encrypted at rest with
+  /// BURNER_WRAPPING_KEY — the same scheme as BurnerWallet.encryptedKeyServer.
+  ///
+  /// The bot is a caller of the agent API and therefore needs the *plaintext*
+  /// key at the moment it sends a request. Storing it in the clear would mean
+  /// the database held usable bearer tokens, undoing what apiKeyHash achieves
+  /// on the ApiKey table. So it is kept encrypted and decrypted only in
+  /// request scope, exactly like the burner signing key.
+  encryptedApiKey String?
+
+  @@index([chatId])
+}
+
+model TelegramCode {
+  code      String   @id
+  wallet    String
+  expiresAt BigInt
+  createdAt BigInt
+  usedAt    BigInt?
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Burner wallet + API keys — the agent spending envelope (days 8–9)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Server-side signing key for automation, encrypted at rest twice over.
+///
+///   encryptedKeyUser   AES-256-GCM under the user's password, done in the
+///                      browser. The server never sees the password, so it can
+///                      never decrypt this. Recovery copy.
+///   encryptedKeyServer AES-256-GCM under BURNER_WRAPPING_KEY. This is what
+///                      signs for the agent. Setting it to null is the kill
+///                      switch — the server then physically cannot sign.
+model BurnerWallet {
+  wallet             String  @id
+  burnerAddress      String  @unique
+  encryptedKeyUser   String
+  encryptedKeyServer String?
+  automationEnabled  Boolean @default(true)
+  createdAt          BigInt
+
+  apiKeys ApiKey[]
+
+  @@index([burnerAddress])
+}
+
+/// Bearer token scoped to one burner, with a hard spending envelope.
+///
+/// The caps live here rather than in any prompt or agent context: enforcement
+/// is a server-side check against `keyHash`, so a confused or injected agent
+/// hits exactly the same wall.
+model ApiKey {
+  id     String @id @default(cuid())
+  wallet String
+  /// SHA-256 of the plaintext key. The plaintext is shown once, never stored.
+  keyHash String @unique
+  label   String?
+
+  /// Caps in whole tUSD8 units.
+  maxAmountUsd  Int @default(500)
+  dailyLimitUsd Int @default(2000)
+  /// Rolling spend, lazily reset once past `usageResetAt`.
+  usedTodayUsd  Int @default(0)
+  usageResetAt  BigInt
+
+  lastUsedAt BigInt?
+  createdAt  BigInt
+  revokedAt  BigInt?
+
+  burner BurnerWallet @relation(fields: [wallet], references: [wallet], onDelete: Cascade)
+
+  @@index([wallet])
+  @@index([keyHash])
+}
+
+/// Append-only record of everything an agent did. Mirrored to Telegram.
+/// Exists so "the agent cannot overspend" is auditable after the fact rather
+/// than merely asserted.
+model AgentAction {
+  id        Int      @id @default(autoincrement())
+  wallet    String
+  apiKeyId  String?
+  tool      String
+  /// allowed | denied | failed
+  outcome   String
+  /// Why a denial happened — cap name and the numbers involved.
+  reason    String?
+  invoiceId String?
+  /// Raw 6-dp integer as a string.
+  amount    String?
+  txHash    String?
+  createdAt DateTime @default(now())
+
+  @@index([wallet, createdAt])
+  @@index([apiKeyId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Wallet ownership proof
+//
+// The dashboard endpoints can read and write the burner signing material, so
+// "whoever knows this address" is not a sufficient identity. Sensitive routes
+// require a one-shot signed challenge, which is what stops an arbitrary caller
+// from exporting key ciphertext or toggling automation for a wallet they do not
+// hold. Agent routes use API keys instead — a narrow token, not the wallet.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AuthNonce {
+  nonce     String   @id
+  wallet    String
+  expiresAt BigInt
+  usedAt    BigInt?
+
+  @@index([wallet])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OAuth 2.1 for the Claude connector
+//
+// Claude's remote MCP connectors require an OAuth 2.1 authorization server
+// (RFC 8414 / 9728 metadata, RFC 7591 dynamic registration, PKCE). Authorization
+// codes are one-shot and short-lived; client registrations and access tokens
+// must survive a restart or Claude silently loses access mid-demo.
+//
+// The store is generic on purpose — a kind discriminator rather than three
+// narrow tables — because these are all "small opaque records with a TTL".
+// ─────────────────────────────────────────────────────────────────────────────
+
+model OAuthCredential {
+  /// client | code | token
+  kind    String
+  /// client_id, authorization code, or access/refresh token
+  key     String
+
+  /// JSON payload — shape depends on `kind`.
+  payload String
+
+  issuedAt  BigInt
+  /// Null means no expiry (only true for client registrations).
+  expiresAt BigInt?
+
+  @@id([kind, key])
+  @@index([kind])
+  @@index([expiresAt])
+}

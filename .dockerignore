@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/build
+**/.git
+**/artifacts
+**/cache
+**/typechain-types
+**/.pdftest
+**/*.log
+**/.env
+**/.env.local
+**/deployments

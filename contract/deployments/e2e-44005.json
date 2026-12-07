@@ -1,0 +1,95 @@
+{
+  "chainId": 44005,
+  "router": "0xf10e9DdFB2aE67604f230b7CE4A1A560268EDf79",
+  "tUSD8": "0x456569838f1d43009A91ebA4263147Afd7233483",
+  "creator": "0x76233C3D6c4D1A715Acad5D83031E686b2a88349",
+  "payer": "0x078Cb9c6E06442DA4464ABA23f6B7f9Cd6f72d20",
+  "ranAt": "2026-11-30T21:46:49.153Z",
+  "totalSettled": "0.75",
+  "routerResidue": "0.0",
+  "railsProven": [
+    "EIP-3009 gasless",
+    "EIP-2612 permit",
+    "direct ERC-20"
+  ],
+  "steps": [
+    {
+      "step": "fund-payer-tusd8",
+      "amount": "1.0",
+      "txHash": "0xed098dbd8e812471c42b0ff5be475b98030de5b73979e0017af066a25af4e925",
+      "explorer": "https://explorer-test.qday.info/tx/0xed098dbd8e812471c42b0ff5be475b98030de5b73979e0017af066a25af4e925"
+    },
+    {
+      "step": "create-invoice-gasless",
+      "invoiceId": "0x212d4fc28cee1a0f38a29812d906133690c2b2f0bfe0a23076ec9edc64aaa129",
+      "amount": "0.25",
+      "txHash": "0x35184a300d98e622905d30528ce1df5d62d249d8904335b4179e9ea65c6fda51",
+      "explorer": "https://explorer-test.qday.info/tx/0x35184a300d98e622905d30528ce1df5d62d249d8904335b4179e9ea65c6fda51"
+    },
+    {
+      "step": "pay-gasless-eip3009",
+      "invoiceId": "0x212d4fc28cee1a0f38a29812d906133690c2b2f0bfe0a23076ec9edc64aaa129",
+      "amount": "0.25",
+      "payerGasSpent": "0",
+      "txHash": "0x592d736d41ddf8926f2b1fceb0405ad401a858bdd838de8ff5ae8b26b80583d5",
+      "relayedBy": "0x76233C3D6c4D1A715Acad5D83031E686b2a88349",
+      "explorer": "https://explorer-test.qday.info/tx/0x592d736d41ddf8926f2b1fceb0405ad401a858bdd838de8ff5ae8b26b80583d5"
+    },
+    {
+      "step": "create-invoice-permit",
+      "invoiceId": "0x4f429375b4779b7c08b01ce66060dd3260a2583f814b66a20d2dd756051043db",
+      "amount": "0.25",
+      "txHash": "0x4a8147ff16c40085f090851ca13d74e567c3fba0c2f2c3eaa48b302d8c3a484f",
+      "explorer": "https://explorer-test.qday.info/tx/0x4a8147ff16c40085f090851ca13d74e567c3fba0c2f2c3eaa48b302d8c3a484f"
+    },
+    {
+      "step": "pay-permit-eip2612",
+      "invoiceId": "0x4f429375b4779b7c08b01ce66060dd3260a2583f814b66a20d2dd756051043db",
+      "amount": "0.25",
+      "payerGasSpent": "0",
+      "txHash": "0x8b44dc0db2706dbd3f5c8927fc77b8f5d0c52a240e4033edb666882b7edbcb17",
+      "relayedBy": "0x76233C3D6c4D1A715Acad5D83031E686b2a88349",
+      "explorer": "https://explorer-test.qday.info/tx/0x8b44dc0db2706dbd3f5c8927fc77b8f5d0c52a240e4033edb666882b7edbcb17"
+    },
+    {
+      "step": "fund-payer-gas",
+      "amount": "0.01",
+      "txHash": "0xfae7606b8e2f932ff60ff30a6d5d4c22abe9bfd501e4de79fdea1aa603022160",
+      "explorer": "https://explorer-test.qday.info/tx/0xfae7606b8e2f932ff60ff30a6d5d4c22abe9bfd501e4de79fdea1aa603022160"
+    },
+    {
+      "step": "create-invoice-itemized",
+      "invoiceId": "0x40506ef382cff963f742f428f3b49acd36b81e3387b389fb74ef1d5a4ccb50cf",
+      "amount": "0.25",
+      "items": 2,
+      "txHash": "0xdf87a12b331b44aaec4e885a8cfb4fb3b2057563704c49192fc2147c5835e7ed",
+      "explorer": "https://explorer-test.qday.info/tx/0xdf87a12b331b44aaec4e885a8cfb4fb3b2057563704c49192fc2147c5835e7ed"
+    },
+    {
+      "step": "approve-tusd8",
+      "amount": "0.25",
+      "txHash": "0xfd30018a58124a4782660320f1c79a5c3d12b9039b3499c97a964e95ee3f4eee",
+      "explorer": "https://explorer-test.qday.info/tx/0xfd30018a58124a4782660320f1c79a5c3d12b9039b3499c97a964e95ee3f4eee"
+    },
+    {
+      "step": "pay-item-0-direct",
+      "invoiceId": "0x40506ef382cff963f742f428f3b49acd36b81e3387b389fb74ef1d5a4ccb50cf",
+      "amount": "0.1",
+      "txHash": "0x41a9e866b15822e2dcc7bd99ecf0b958dd838c99c59c43f7e9b4f5c8a03ac539",
+      "explorer": "https://explorer-test.qday.info/tx/0x41a9e866b15822e2dcc7bd99ecf0b958dd838c99c59c43f7e9b4f5c8a03ac539"
+    },
+    {
+      "step": "pay-item-1-direct",
+      "invoiceId": "0x40506ef382cff963f742f428f3b49acd36b81e3387b389fb74ef1d5a4ccb50cf",
+      "amount": "0.15",
+      "txHash": "0xb02e0c6fab0061b34bb00fe18b712ebc856e571558ea4f34dba2d6753bd32240",
+      "explorer": "https://explorer-test.qday.info/tx/0xb02e0c6fab0061b34bb00fe18b712ebc856e571558ea4f34dba2d6753bd32240"
+    },
+    {
+      "step": "cancel-invoice",
+      "invoiceId": "0xb69d99c7773d96e5ff8c3694b6cddc4403b89d81994f80d5381d908a73717e02",
+      "txHash": "0x3d5a6df0032648e0a403ce70ab2405f7f21aab2bde2be83658572f62b964305b",
+      "explorer": "https://explorer-test.qday.info/tx/0x3d5a6df0032648e0a403ce70ab2405f7f21aab2bde2be83658572f62b964305b"
+    }
+  ]
+}

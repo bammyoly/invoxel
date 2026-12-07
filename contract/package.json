@@ -1,0 +1,24 @@
+{
+  "name": "@invoxel/contract",
+  "version": "1.0.0",
+  "private": true,
+  "description": "INVOXEL invoice contracts — tUSD8 settlement on QDay Aevum testnet (chain 44005)",
+  "license": "MIT",
+  "scripts": {
+    "build": "npx hardhat compile",
+    "test": "npx hardhat compile && npx hardhat check:shanghai && npx hardhat test",
+    "check:shanghai": "npx hardhat compile && npx hardhat check:shanghai",
+    "export": "npx hardhat run scripts/export-abi.js",
+    "deploy:aevum": "npx hardhat run scripts/deploy.js --network aevum",
+    "verify:chain": "npx hardhat run scripts/check-network.js --network aevum",
+    "e2e:aevum": "npx hardhat run scripts/e2e-aevum.js --network aevum"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "dotenv": "^16.4.5",
+    "hardhat": "^2.22.17"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.1.0"
+  }
+}

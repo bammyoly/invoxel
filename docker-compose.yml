@@ -1,0 +1,96 @@
+# INVOXEL — local development
+#
+# Two ways to run this:
+#
+#   1. Docker for the database only, Node on the host (recommended for building):
+#        docker compose up -d postgres
+#        cd backend  && npm run dev
+#        cd frontend && npm run dev
+#
+#   2. Everything in Docker (recommended for just seeing it run):
+#        docker compose --profile stack up --build
+#
+# Approach 1 is the default because the backend and frontend are plain Node and
+# hot reload is worth more than container isolation while you are editing. The
+# database is the part worth containerising — installing PostgreSQL by hand is
+# fiddly and its data does not always survive the way you expect.
+#
+# Profiles keep the two modes from fighting: `postgres` is always available,
+# `stack` adds the app services.
+
+name: invoxel
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: invoxel-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: invoxel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-invoxel_dev}
+      POSTGRES_DB: invoxel
+    ports:
+      # Bound to localhost deliberately. This password is a development
+      # default; do not let it face a network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoxel -d invoxel"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ── Optional: run the app in containers too ──────────────────────────────
+  backend:
+    profiles: ["stack"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: invoxel-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Secrets come from the SAME file the app reads when you run it from source,
+    # so there is only ever one place to put them. This used to interpolate from
+    # the root `.env` instead — which meant a key written to backend/.env worked
+    # in dev and silently arrived empty in Docker, where the app then reported
+    # the wrapping key as "not configured".
+    env_file:
+      - ./backend/.env
+
+    environment:
+      # Only what must differ inside a container. These override env_file.
+      NODE_ENV: production
+      PORT: 3001
+
+      # Set explicitly because backend/.env points DATABASE_URL at 127.0.0.1,
+      # which inside a container is the container itself. The default targets
+      # the `postgres` service below; to use Supabase instead, export
+      # DATABASE_URL before `up` or put it in the root `.env`.
+      DATABASE_URL: ${DATABASE_URL:-postgresql://invoxel:invoxel_dev@postgres:5432/invoxel}
+
+      # Fixed for this project — INVOXEL only ever targets Aevum.
+      CHAIN_ID: 44005
+    ports:
+      - "3001:3001"
+
+  frontend:
+    profiles: ["stack"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: invoxel-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      # The browser calls the API through the dev server's proxy in
+      # development, so it needs no URL of its own here.
+      VITE_API_PROXY: http://backend:3001
+    ports:
+      - "5173:5173"
+
+volumes:
+  pgdata:

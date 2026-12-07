@@ -1,0 +1,862 @@
+@import 'tailwindcss';
+
+/**
+ * INVOXEL design system — warm editorial.
+ *
+ * A cream-and-orange language: warm paper backgrounds, ink-dark type, and a
+ * single burnt-orange accent that is used sparingly. Two themes share one set
+ * of semantic tokens, so a component never branches on "is this dark" — it
+ * asks for a surface or a text role and the theme supplies the colour.
+ *
+ * Rules that keep it coherent:
+ *   - accent is for actions and emphasis only, never for large fills
+ *   - borders are warm, never neutral grey
+ *   - the cream background is the signature; the dark theme is warm charcoal,
+ *     not blue-black, so both feel like the same product
+ *   - motion is short and functional; the book in /docs is the one flourish
+ */
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Semantic tokens
+   ──────────────────────────────────────────────────────────────────────────── */
+
+:root,
+[data-theme='light'] {
+  --canvas: #faf6ef;
+  --canvas-warm: #f4ece0;
+  --surface: #fffdf9;
+  --inset: #f6efe5;
+  --line: #e7dbcb;
+  --line-strong: #d6c4ad;
+
+  --ink: #1c1208;
+  --ink-soft: #4a392b;
+  --quiet: #8a7361;
+
+  --accent: #d1541b;
+  --accent-hover: #b84513;
+  --accent-ink: #fff7f0;
+  --accent-soft: #fbe9dd;
+
+  --ok: #2f7d5c;
+  --warn: #b47508;
+  --bad: #c0392b;
+
+  --shadow-sm: 0 1px 2px rgba(60, 35, 15, 0.06);
+  --shadow-md: 0 2px 12px rgba(60, 35, 15, 0.08);
+  --shadow-lg: 0 12px 40px -12px rgba(60, 35, 15, 0.18);
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --canvas: #15100c;
+  --canvas-warm: #1c1510;
+  --surface: #211914;
+  --inset: #2a2019;
+  --line: #3b2d23;
+  --line-strong: #523f31;
+
+  --ink: #f8f2ea;
+  --ink-soft: #d8c8ba;
+  --quiet: #a08b78;
+
+  --accent: #f2703c;
+  --accent-hover: #ff8557;
+  --accent-ink: #1a0f08;
+  --accent-soft: #3a2117;
+
+  --ok: #5fc292;
+  --warn: #e0a63c;
+  --bad: #ef7d6e;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 40px -12px rgba(0, 0, 0, 0.6);
+
+  color-scheme: dark;
+}
+
+/* Tailwind utilities that resolve through the tokens above. Naming follows the
+   role rather than the colour, so nothing needs rewriting to reskin. */
+@theme {
+  --color-canvas: var(--canvas);
+  --color-warm: var(--canvas-warm);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-quiet: var(--quiet);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas,
+    monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition: background-color 0.35s ease, color 0.35s ease;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink-soft;
+    /* A warm vignette so the cream is not a flat sheet of colour. */
+    background-image:
+      radial-gradient(1100px 520px at 12% -8%, rgba(209, 84, 27, 0.07), transparent 62%),
+      radial-gradient(900px 520px at 88% 4%, rgba(180, 117, 8, 0.055), transparent 60%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+
+  [data-theme='dark'] body {
+    background-image:
+      radial-gradient(1100px 520px at 12% -8%, rgba(242, 112, 60, 0.11), transparent 62%),
+      radial-gradient(900px 520px at 88% 4%, rgba(224, 166, 60, 0.07), transparent 60%);
+  }
+
+  ::selection {
+    @apply bg-accent text-accent-ink;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Surfaces
+   ──────────────────────────────────────────────────────────────────────────── */
+
+.panel {
+  @apply rounded-2xl border border-line bg-surface;
+  box-shadow: var(--shadow-sm);
+}
+
+.panel-soft {
+  @apply rounded-xl border border-line bg-inset;
+}
+
+.panel-hover {
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+.panel-hover:hover {
+  @apply border-line-strong;
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+/* A warm ruled sheet — used behind editorial blocks. */
+.paper {
+  @apply border border-line bg-surface;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent,
+    transparent 27px,
+    color-mix(in srgb, var(--line) 42%, transparent) 27px,
+    color-mix(in srgb, var(--line) 42%, transparent) 28px
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Typography
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* A real utility so .book-chapter-title can @apply it — Tailwind v4 refuses to
+   resolve a plain class declared in the same layer. */
+@utility display {
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+}
+
+.accent-text {
+  @apply text-accent;
+}
+
+.eyebrow {
+  @apply font-mono text-[11px] uppercase tracking-[0.26em] text-accent;
+}
+
+.section {
+  @apply mx-auto w-full max-w-6xl px-6 py-24 sm:py-28;
+}
+
+.lede {
+  @apply text-lg leading-relaxed text-ink-soft;
+  max-width: 62ch;
+}
+
+/*
+ * Body text for the book. Sized down from the marketing `lede` because the
+ * right page has to hold a reference document, not an essay — at 15px the
+ * code blocks alone overflowed the page before the prose finished.
+ */
+.prose-docs {
+  @apply text-[12.5px] leading-[1.7] text-ink-soft;
+}
+.prose-docs h2 {
+  @apply mb-3 text-[17px] font-semibold tracking-tight text-ink;
+}
+.prose-docs h3 {
+  @apply mb-2 text-[13.5px] font-semibold tracking-tight text-ink;
+}
+.prose-docs p { @apply mb-4; }
+.prose-docs ul { @apply mb-5 space-y-2 pl-5; }
+.prose-docs ul > li { @apply relative; }
+.prose-docs ul > li::before {
+  content: '';
+  position: absolute;
+  left: -1.15rem;
+  top: 0.68em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.prose-docs strong { @apply font-medium text-ink; }
+.prose-docs code {
+  @apply rounded-md border border-line bg-inset px-1.5 py-0.5 font-mono text-[0.85em] text-accent;
+}
+.prose-docs pre {
+  @apply mb-5 overflow-x-auto rounded-xl border border-line bg-inset px-4 py-3.5;
+}
+.prose-docs pre code {
+  @apply border-0 bg-transparent p-0 text-[10.5px] leading-relaxed text-ink-soft;
+}
+.prose-docs a {
+  @apply text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Controls
+   ──────────────────────────────────────────────────────────────────────────── */
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5
+         text-[13px] font-medium tracking-tight transition-all duration-200
+         disabled:cursor-not-allowed disabled:opacity-45;
+}
+
+.btn-primary {
+  @apply btn text-accent-ink;
+  background: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.btn-ghost {
+  @apply btn border border-line-strong bg-surface text-ink;
+}
+.btn-ghost:hover:not(:disabled) {
+  @apply border-accent text-accent;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-danger {
+  @apply btn border border-bad/35 bg-transparent text-bad;
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--bad);
+  color: var(--surface);
+}
+
+.btn-sm { @apply px-3.5 py-2 text-[12px]; }
+
+.field {
+  @apply w-full rounded-xl border border-line bg-surface px-4 py-2.5
+         font-sans text-[14px] text-ink placeholder:text-quiet
+         transition-colors focus:border-accent focus:outline-none;
+}
+
+.label {
+  @apply mb-1.5 block font-mono text-[10px] uppercase tracking-[0.18em] text-quiet;
+}
+
+/*
+ * Table headers want the label's typography but must stay `table-cell`.
+ * Reusing `.label` here sets `display: block` on every <th>, which stacks the
+ * columns vertically and stretches the header to roughly one row per column.
+ */
+.th {
+  @apply px-4 py-3 text-left font-mono text-[10px] uppercase tracking-[0.18em]
+         text-quiet whitespace-nowrap;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Small parts
+   ──────────────────────────────────────────────────────────────────────────── */
+
+.pill {
+  @apply inline-flex items-center gap-2 rounded-full border border-line
+         bg-inset px-3 py-1.5 font-mono text-[11px] tracking-wide text-ink-soft;
+}
+
+.hairline {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
+}
+
+.rule {
+  @apply border-t border-line;
+}
+
+.chip {
+  @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1
+         font-mono text-[10px] uppercase tracking-[0.12em];
+}
+
+.chip-ok    { @apply bg-ok/12 text-ok; }
+.chip-warn  { @apply bg-warn/12 text-warn; }
+.chip-bad   { @apply bg-bad/12 text-bad; }
+.chip-accent{ @apply bg-accent-soft text-accent; }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Motion — honoured only when the user allows it
+   ──────────────────────────────────────────────────────────────────────────── */
+
+.reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/*
+ * Reduced motion. The blanket `animation-duration: 0.01ms !important` that
+ * usually gets written here silently deletes every animation on the page — the
+ * book flip included, where it reads as "the feature is broken" rather than
+ * "the feature is gentler". Shorten the motion instead, and let individual
+ * effects opt into a fade where movement is the whole point.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 120ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The book (/docs)
+
+   A two-page spread. The left page is the chapter's cover; the right carries
+   the full text. Advancing swings the new page in around the spine, which is
+   what makes it read as a book rather than a tab switch.
+
+   The perspective has to live on the turning page's own parent. Put it further
+   up the tree and the intermediate containers flatten the 3D, so rotateY
+   produces a flat squash instead of a page swinging — which is the usual reason
+   a "page flip" quietly does nothing at all.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+.book-spread {
+  @apply relative mx-auto grid w-full overflow-hidden rounded-2xl border border-line-strong bg-surface;
+  grid-template-columns: 1fr 1.25fr;
+  box-shadow: var(--shadow-lg);
+  max-width: 1060px;
+}
+
+/* The gutter. A soft vertical shadow where the pages meet is what sells the
+   fold — without it the spread reads as two flat panels. */
+.book-spread::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 44.44%;
+  width: 60px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--ink) 9%, transparent) 42%,
+    color-mix(in srgb, var(--ink) 13%, transparent) 50%,
+    color-mix(in srgb, var(--ink) 9%, transparent) 58%,
+    transparent
+  );
+  opacity: 0.85;
+  z-index: 2;
+}
+
+.book-page-left {
+  @apply relative flex flex-col justify-between p-10 sm:p-12;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--canvas-warm) 55%, transparent), transparent 26%),
+    var(--surface);
+  min-height: 560px;
+}
+
+.book-page-right {
+  @apply relative p-8 sm:p-9;
+  background:
+    linear-gradient(270deg, color-mix(in srgb, var(--canvas-warm) 32%, transparent), transparent 18%),
+    var(--surface);
+  min-height: 560px;
+
+  /* The page lives here, so the eye-point has to be here too. */
+  perspective: 1700px;
+  perspective-origin: 0% 50%;
+}
+
+/* Faint rule lines, as on a printed page. */
+.book-page-left::before,
+.book-page-right::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent,
+    transparent 31px,
+    color-mix(in srgb, var(--line) 34%, transparent) 31px,
+    color-mix(in srgb, var(--line) 34%, transparent) 32px
+  );
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.book-chapter-no {
+  @apply font-mono text-[11px] uppercase tracking-[0.28em] text-accent;
+}
+
+.book-chapter-title {
+  @apply display text-[clamp(1.75rem,3.4vw,2.5rem)] text-ink;
+}
+
+.book-brief {
+  @apply text-[15px] leading-relaxed text-ink-soft;
+}
+
+/* The turning page.
+   Starts edge-on against the spine and swings open toward the reader. The
+   easing front-loads the motion and settles it slowly, which is how a paper
+   page actually decelerates after it is flicked. */
+.book-page {
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: book-open 720ms cubic-bezier(0.22, 0.68, 0.16, 1) both;
+}
+
+/* Turning back swings from the other edge — the mirror of going forward, which
+   is what a reader expects when they retrace. */
+.book-page--back {
+  transform-origin: right center;
+  animation-name: book-open-back;
+}
+
+@keyframes book-open {
+  0% {
+    transform: perspective(1700px) rotateY(-76deg);
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(1700px) rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes book-open-back {
+  0% {
+    transform: perspective(1700px) rotateY(76deg);
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(1700px) rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+/* The shadow the page casts on the one beneath as it swings open. It sweeps
+   from the spine outward and fades, which is the cue that says "this just
+   turned" rather than "this just reloaded". */
+.book-page::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    270deg,
+    transparent 30%,
+    color-mix(in srgb, var(--ink) 16%, transparent)
+  );
+  animation: book-cast 720ms cubic-bezier(0.22, 0.68, 0.16, 1) both;
+}
+
+@keyframes book-cast {
+  0%   { opacity: 0.95; transform: translateX(-2%); }
+  60%  { opacity: 0.35; }
+  100% { opacity: 0; transform: none; }
+}
+
+/* Folded corner on the leading page — the affordance that says "turn me". */
+.book-corner {
+  @apply absolute bottom-0 right-0 z-10 h-14 w-14 cursor-pointer border-l border-t border-line;
+  background: linear-gradient(225deg, var(--canvas-warm), var(--surface) 58%);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  transition: transform 0.28s ease, filter 0.28s ease;
+}
+.book-corner:hover {
+  transform: translate(-4px, -4px);
+  filter: brightness(1.03);
+}
+
+@media (max-width: 880px) {
+  .book-spread {
+    grid-template-columns: 1fr;
+  }
+  .book-spread::after { display: none; }
+  .book-page-left,
+  .book-page-right {
+    min-height: 0;
+    padding: 32px 24px;
+  }
+  .book-page-right { perspective: none; }
+  /* On a single column there is no spine to swing around, so the turn becomes
+     a short rise — still reads as a new page, without a pointless 3D turn. */
+  .book-page {
+    transform-origin: top center;
+    animation-duration: 420ms;
+    animation-name: book-rise;
+  }
+  .book-page::after { display: none; }
+}
+
+@keyframes book-rise {
+  0%   { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/*
+ * Reduced motion. Rather than deleting the transition outright — which leaves
+ * the reader unsure whether anything happened — the book gets a short fade.
+ * The signal survives; the movement does not.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .book-page,
+  .book-page--back {
+    animation: book-fade 200ms ease both !important;
+  }
+  .book-page::after { display: none; }
+}
+
+@keyframes book-fade {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Landing page structures
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* Hero. Deliberately tall and quiet — the headline has to be the only loud
+   thing in the first screen. */
+.hero {
+  @apply mx-auto w-full max-w-6xl px-6 pb-20 pt-[150px] sm:pt-[184px];
+}
+
+.hero-title {
+  @apply display text-[clamp(2.55rem,7.2vw,5.35rem)] text-ink;
+  max-width: 17ch;
+}
+
+.hero-title em {
+  @apply not-italic text-accent;
+  font-style: italic;
+}
+
+.hero-sub {
+  @apply mt-7 text-[clamp(1.05rem,1.9vw,1.35rem)] leading-[1.55] text-ink-soft;
+  max-width: 54ch;
+}
+
+/* Role-based calls to action — one per side of the product, not two ways of
+   saying "get started". */
+.hero-cta {
+  @apply mt-9 flex flex-wrap items-center gap-3;
+}
+
+.hero-note {
+  @apply mt-7 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-quiet;
+}
+
+/* ── Live panel ───────────────────────────────────────────────────────────── */
+
+.live-panel {
+  @apply overflow-hidden rounded-2xl border border-line bg-surface;
+  box-shadow: var(--shadow-md);
+}
+
+.live-panel-head {
+  @apply flex flex-wrap items-center justify-between gap-3 border-b border-line px-7 py-5;
+}
+
+.live-grid {
+  @apply grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4;
+}
+.live-grid > * + * {
+  border-left: none;
+}
+@media (min-width: 640px) {
+  .live-grid > * { border-top: none; border-left: 1px solid var(--line); }
+  .live-grid > *:nth-child(-n + 2) { border-top: none; }
+  .live-grid > *:nth-child(2n + 1) { border-left: none; }
+}
+@media (min-width: 1024px) {
+  .live-grid > *:nth-child(2n + 1) { border-left: 1px solid var(--line); }
+  .live-grid > *:first-child { border-left: none; }
+  .live-grid > *:nth-child(n + 3) { border-top: none; }
+}
+
+.live-cell {
+  @apply px-7 py-8;
+}
+
+.live-value {
+  @apply display text-[clamp(1.75rem,3vw,2.35rem)] text-ink tabular-nums;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The source note is what makes a live number trustworthy — it says where the
+   figure comes from rather than asking the reader to take it on faith. */
+.live-source {
+  @apply mt-2.5 text-[10.5px] leading-relaxed text-quiet;
+}
+.live-source code {
+  @apply font-mono text-[10px] text-accent;
+}
+
+/* ── Numbered process ─────────────────────────────────────────────────────── */
+
+.steps {
+  @apply grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4;
+}
+
+.step {
+  @apply relative bg-surface p-7;
+}
+
+.step-no {
+  @apply font-mono text-[11px] tracking-[0.22em] text-accent;
+}
+
+.step-title {
+  @apply mt-5 text-[15px] font-semibold tracking-tight text-ink;
+}
+
+.step-body {
+  @apply mt-2.5 text-[12.5px] leading-relaxed text-quiet;
+}
+
+/* The on-chain function behind the step. Naming it is the detail that tells a
+   reader this is a real system and not a mock-up. */
+.step-fn {
+  @apply mt-4 inline-block rounded-md border border-line bg-inset px-2 py-1
+         font-mono text-[10.5px] text-accent;
+}
+
+/* ── Contract cards ───────────────────────────────────────────────────────── */
+
+.contract-grid {
+  @apply grid gap-4 sm:grid-cols-2;
+}
+
+.contract-card {
+  @apply rounded-2xl border border-line bg-surface p-6;
+  box-shadow: var(--shadow-sm);
+}
+
+.contract-role {
+  @apply font-mono text-[10px] uppercase tracking-[0.22em] text-quiet;
+}
+
+.contract-name {
+  @apply mt-2 text-[15px] font-semibold tracking-tight text-ink;
+}
+
+.contract-desc {
+  @apply mt-2.5 text-[12.5px] leading-relaxed text-quiet;
+}
+
+.contract-link {
+  @apply mt-4 inline-flex items-center gap-1.5 break-all font-mono text-[10.5px] text-accent
+         hover:underline;
+}
+
+/* ── Two-sided framing ────────────────────────────────────────────────────── */
+
+.split {
+  @apply grid gap-5 lg:grid-cols-2;
+}
+
+.split-card {
+  @apply rounded-2xl border border-line bg-surface p-8;
+  box-shadow: var(--shadow-sm);
+}
+
+.split-role {
+  @apply font-mono text-[10px] uppercase tracking-[0.22em] text-accent;
+}
+
+.split-title {
+  @apply mt-3 text-[clamp(1.35rem,2.4vw,1.75rem)] font-semibold leading-tight tracking-tight text-ink;
+}
+
+.split-list {
+  @apply mt-6 space-y-3.5;
+}
+
+.split-list li {
+  @apply flex gap-3 text-[13px] leading-relaxed text-ink-soft;
+}
+
+.split-list li::before {
+  content: '';
+  @apply mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent;
+}
+
+/* ── Section eyebrow + heading pair used across the page ──────────────────── */
+
+.section-head {
+  @apply mb-12;
+}
+
+.section-kicker {
+  @apply font-mono text-[11px] uppercase tracking-[0.26em] text-accent;
+}
+
+.section-title {
+  @apply display mt-4 text-[clamp(1.85rem,3.9vw,2.75rem)] text-ink;
+  max-width: 20ch;
+}
+
+.section-lede {
+  @apply mt-5 text-[15px] leading-relaxed text-quiet;
+  max-width: 58ch;
+}
+
+/* A thin animated rule that draws itself in as the section appears. */
+.draw-rule {
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent), var(--line) 70%);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.draw-rule.is-visible {
+  transform: scaleX(1);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Skeleton loading
+   A warm-tinted sweep rather than a grey box. The key detail is that the
+   shimmer travels *through* the element — a pulsing block reads as "stuck",
+   while a sweep reads as "working".
+   ──────────────────────────────────────────────────────────────────────────── */
+
+.skeleton {
+  @apply relative overflow-hidden rounded-md bg-inset;
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent) 9%, transparent) 45%,
+    color-mix(in srgb, var(--accent) 16%, transparent) 50%,
+    color-mix(in srgb, var(--accent) 9%, transparent) 55%,
+    transparent 100%
+  );
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Sidebar collapse
+   Width is the animated property; the content fades slightly so labels do not
+   appear to slide out of the icon.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+.app-sidebar {
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-main {
+  transition: padding-left 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-sidebar .nav-label,
+.app-sidebar .nav-group {
+  transition: opacity 180ms ease, visibility 180ms ease;
+}
+
+.app-sidebar.is-collapsed .nav-label,
+.app-sidebar.is-collapsed .nav-group {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* While collapsed the whole sidebar is icon-only, so items must be centred
+   rather than left-aligned under a vanished label. */
+.app-sidebar.is-collapsed .nav-item {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar,
+  .app-main,
+  .skeleton::after {
+    transition: none;
+    animation: none;
+  }
+}

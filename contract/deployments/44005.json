@@ -1,0 +1,11 @@
+{
+  "chainId": 44005,
+  "network": "aevum-testnet",
+  "deployedAt": "2026-11-30T21:44:34.252Z",
+  "deployer": "0x76233C3D6c4D1A715Acad5D83031E686b2a88349",
+  "tUSD8": "0x456569838f1d43009A91ebA4263147Afd7233483",
+  "InvoiceRouter": "0xf10e9DdFB2aE67604f230b7CE4A1A560268EDf79",
+  "deployBlock": 4547739,
+  "deployTx": "0x96d0a1f15266f6ee6d1fa4f5751edfbbaa952e155f6fe5287817ae6c01c31ece",
+  "explorer": "https://explorer-test.qday.info/address/0xf10e9DdFB2aE67604f230b7CE4A1A560268EDf79"
+}

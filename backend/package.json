@@ -1,0 +1,38 @@
+{
+  "name": "@invoxel/backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "INVOXEL backend — indexer, REST API, relayer",
+  "license": "MIT",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio",
+    "db:reset": "prisma migrate reset --force",
+    "backfill": "node src/chain/backfill.js",
+    "mcp": "node src/mcp/index.js",
+    "test:mcp": "node scripts/test-mcp.js",
+    "test:telegram": "node scripts/test-telegram.js",
+    "test:burner": "node scripts/test-burner-api.js",
+    "test:ui": "node scripts/test-ui-flows.js",
+    "test:relay": "node scripts/test-relay.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@prisma/client": "^6.3.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "node-telegram-bot-api": "^2.5.0",
+    "viem": "^2.22.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "prisma": "^6.3.0"
+  }
+}

@@ -6,16 +6,21 @@ import { useAccount } from 'wagmi';
 import AppHeader, { AppPanel, EmptyState } from '../../components/app/AppHeader';
 import { TxTable } from '../../components/app/panels';
 import {
-  BarList, CHART_COLORS as C, ChartCard, ChartLegend, DonutChart, LineChart,
+  BarList, CHART_COLORS as C, ChartCard, ChartLegend, DonutChart,
 } from '../../components/app/Charts';
 import { Alert, Stat } from '../../components/ui';
 import {
   Skeleton, SkeletonChartCard, SkeletonLineChart, SkeletonStatGrid,
 } from '../../components/Skeleton';
 import { useActivity } from '../../hooks/useActivity';
+import { useBurner } from '../../hooks/useBurner';
 import { usd } from '../../lib/format';
+import ActivityChart from '../../components/app/ActivityChart';
+import WalletCompare from '../../components/app/WalletCompare';
+
 
 const STATUS_ORDER = ['PAID', 'PENDING', 'EXPIRED', 'CANCELLED'];
+
 
 /** Status colours are semantic across the whole app, not just here. */
 const STATUS_COLOR = {
@@ -25,62 +30,108 @@ const STATUS_COLOR = {
   CANCELLED: C.bad,
 };
 
+
 export default function Dashboard() {
   const { address, isConnected } = useAccount();
+
+  // The burner is part of the wallet's identity — it issues and receives
+  // invoices in its own right, so its address is merged into the scope.
+  const burner = useBurner(isConnected ? address : null);
+  const burnerAddress = burner.burner?.burnerAddress ?? null;
+
   const { dashboard, invoices, loading, error, refresh } = useActivity(address, {
     pollMs: 20_000,
+    extraParty: burnerAddress,
   });
 
-  /**
-   * Derived figures. Everything here is computed from the invoice list rather
-   * than trusted from the summary endpoint, so the charts and the numbers
-   * cannot disagree with each other — a chart that contradicts the table
-   * beneath it is worse than no chart.
-   */
-  const stats = useMemo(() => {
-    const byStatus = { PAID: 0, PENDING: 0, CANCELLED: 0, EXPIRED: 0 };
-    const issued = { count: 0, billed: 0, collected: 0 };
-    const received = { count: 0, owed: 0, paid: 0 };
-    const rails = { DIRECT: 0, PERMIT: 0, AUTHORIZATION: 0 };
-    const months = new Map();
 
-    for (const inv of invoices) {
-      const total = Number(inv.totalAmount) || 0;
-      const settled = Number(inv.paidAmount) || 0;
-      byStatus[inv.status] = (byStatus[inv.status] ?? 0) + 1;
+  // ── Identity ─────────────────────────────────────────────────────────────
 
-      const isIssuer = inv.creator === address?.toLowerCase();
-      if (isIssuer) {
-        issued.count++;
-        issued.billed += total;
-        issued.collected += settled;
-      } else {
-        received.count++;
-        received.owed += total;
-        received.paid += settled;
-      }
+  const myAddresses = useMemo(() => {
+    const list = [];
+    if (address) list.push(address.toLowerCase());
+    if (burnerAddress) list.push(burnerAddress.toLowerCase());
+    return [...new Set(list)];
+  }, [address, burnerAddress]);
 
-      for (const item of inv.items ?? []) {
-        if (item.rail && rails[item.rail] !== undefined) rails[item.rail]++;
-      }
+  const isMine = useMemo(
+    () => (a) => Boolean(a) && myAddresses.includes(a.toLowerCase()),
+    [myAddresses]
+  );
 
-      const when = new Date((inv.createdAt ?? 0) * 1000);
-      const key = when.toLocaleDateString(undefined, { month: 'short' });
-      const bucket = months.get(key) ?? { created: 0, settled: 0, pending: 0 };
-      bucket.created++;
-      if (inv.status === 'PAID') bucket.settled++;
-      if (inv.status === 'PENDING') bucket.pending++;
-      months.set(key, bucket);
+  // ── Derived figures ──────────────────────────────────────────────────────
+
+ const stats = useMemo(() => {
+  const byStatus = { PAID: 0, PENDING: 0, CANCELLED: 0, EXPIRED: 0 };
+  const issued = { count: 0, billed: 0, collected: 0 };
+  const received = { count: 0, owed: 0, paid: 0 };
+  const rails = { DIRECT: 0, PERMIT: 0, AUTHORIZATION: 0 };
+
+  // Three explicit slots: current month + the two before it. Created up front
+  // so an empty month still shows its bar (at zero) instead of disappearing.
+  const now = new Date();
+  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthDates = [2, 1, 0].map(
+    (offset) => new Date(currentMonthStart.getFullYear(), currentMonthStart.getMonth() - offset, 1)
+  );
+  const monthKey = (d) => `${d.getFullYear()}-${d.getMonth()}`;
+  const months = new Map(
+    monthDates.map((d) => [monthKey(d), { created: 0, settled: 0, pending: 0 }])
+  );
+
+  for (const inv of invoices) {
+    const total = Number(inv.totalAmount) || 0;
+    const settled = Number(inv.paidAmount) || 0;
+    byStatus[inv.status] = (byStatus[inv.status] ?? 0) + 1;
+
+    const isIssuer = isMine(inv.creator);
+    const isRecipient = isMine(inv.recipient);
+
+    if (isIssuer) {
+      issued.count++;
+      issued.billed += total;
+      issued.collected += settled;
+    } else if (isRecipient) {
+      received.count++;
+      received.owed += total;
+      received.paid += settled;
     }
 
-    return {
-      byStatus,
-      issued,
-      received,
-      rails,
-      monthly: [...months.entries()].slice(-6).map(([label, v]) => ({ label, ...v })),
-    };
-  }, [invoices, address]);
+    for (const item of inv.items ?? []) {
+      if (item.rail && rails[item.rail] !== undefined) rails[item.rail]++;
+    }
+
+    // File into the matching monthly bucket if the invoice is inside the window.
+    // Missing/invalid createdAt simply has no bucket — it still counts toward
+    // the headline stats above.
+    const ts = Number(inv.createdAt);
+    if (ts > 0) {
+      const bucket = months.get(monthKey(new Date(ts * 1000)));
+      if (bucket) {
+        bucket.created++;
+        if (inv.status === 'PAID') bucket.settled++;
+        if (inv.status === 'PENDING') bucket.pending++;
+      }
+    }
+  }
+
+  return {
+    byStatus,
+    issued,
+    received,
+    rails,
+    monthly: monthDates.map((d) => {
+      const v = months.get(monthKey(d)) ?? { created: 0, settled: 0, pending: 0 };
+      return {
+        label: d.toLocaleDateString(undefined, { month: 'short' }),
+        current:
+          d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(),
+        ...v,
+      };
+    }),
+  };
+}, [invoices, isMine]);
+
 
   const statusData = useMemo(
     () =>
@@ -146,7 +197,11 @@ export default function Dashboard() {
     <>
       <AppHeader
         title="Overview"
-        subtitle="Invoicing activity for this wallet, and how it has been settling."
+        subtitle={
+          burnerAddress
+            ? 'Invoicing activity for this wallet and its burner, and how it has been settling.'
+            : 'Invoicing activity for this wallet, and how it has been settling.'
+        }
         loading={loading}
         actions={
           <>
@@ -244,46 +299,14 @@ export default function Dashboard() {
       </div>
 
       {/* ── Activity over time ───────────────────────────────────────────── */}
-      <div className="mt-5">
-        <section className="panel p-6">
-          <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="text-[13px] font-semibold tracking-tight text-ink">
-                Invoice activity
-              </h3>
-              <p className="mt-1 text-[11px] text-quiet">
-                Pending against settled, by month, for this wallet
-              </p>
-            </div>
-
-            <div className="flex items-center gap-4">
-              {[
-                ['Settled', C.ok],
-                ['Pending', C.warn],
-              ].map(([label, color]) => (
-                <div key={label} className="flex items-center gap-2">
-                  <span className="h-0.5 w-5 rounded-full" style={{ background: color }} />
-                  <span className="text-[10.5px] text-quiet">{label}</span>
-                </div>
-              ))}
-            </div>
-          </header>
-
-          {stats.monthly.length === 0 ? (
-            <p className="py-10 text-center text-[12px] text-quiet">
-              Not enough history yet — the chart fills in as invoices accumulate.
-            </p>
-          ) : (
-            <LineChart
-              labels={stats.monthly.map((m) => m.label)}
-              series={[
-                { label: 'Settled', color: C.ok, values: stats.monthly.map((m) => m.settled) },
-                { label: 'Pending', color: C.warn, values: stats.monthly.map((m) => m.pending) },
-              ]}
-              height={196}
-            />
-          )}
-        </section>
+      <div className="mt-5 grid gap-5 lg:grid-cols-5">
+        <ActivityChart invoices={invoices} className="lg:col-span-3" />
+        <WalletCompare
+          mainAddress={address}
+          burnerAddress={burnerAddress}
+          invoices={invoices}
+          className="lg:col-span-2"
+        />
       </div>
 
       {/* ── Flow and monthly ─────────────────────────────────────────────── */}
@@ -308,23 +331,28 @@ export default function Dashboard() {
             </p>
           ) : (
             <ul className="space-y-3.5">
-              {stats.monthly.map((m) => (
-                <li key={m.label}>
-                  <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="text-[12px] text-ink-soft">{m.label}</span>
-                    <span className="text-[11px] tabular-nums text-quiet">
-                      {m.settled} of {m.created} settled
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-inset">
-                    <div
-                      className="h-full rounded-full bg-accent transition-[width] duration-700"
-                      style={{ width: `${m.created ? (m.settled / m.created) * 100 : 0}%` }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {stats.monthly.map((m) => (
+              <li key={m.label}>
+                <div className="mb-1.5 flex items-baseline justify-between">
+                  <span className={`text-[12px] ${m.current ? 'font-semibold text-ink' : 'text-ink-soft'}`}>
+                    {m.label}
+                    {m.current && (
+                      <span className="ml-1.5 text-[9px] uppercase tracking-wider text-quiet">current</span>
+                    )}
+                  </span>
+                  <span className="text-[11px] tabular-nums text-quiet">
+                    {m.settled} of {m.created} settled
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-inset">
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-700"
+                    style={{ width: `${m.created ? (m.settled / m.created) * 100 : 0}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
           )}
         </section>
       </div>
@@ -345,7 +373,7 @@ export default function Dashboard() {
             action={<Link to="/app/create" className="btn-primary btn-sm">Create invoice</Link>}
           />
         ) : (
-          <TxTable invoices={invoices.slice(0, 8)} wallet={address} emptyHint="" />
+          <TxTable invoices={invoices.slice(0, 8)} wallets={myAddresses} emptyHint="" />
         )}
       </div>
       </>
@@ -353,3 +381,4 @@ export default function Dashboard() {
     </>
   );
 }
+

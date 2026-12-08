@@ -366,8 +366,14 @@ function WalletSection({ wallet, burnerApi }) {
             className="btn-ghost"
             disabled={!password || Boolean(busy)}
             onClick={async () => {
-              const got = await burnerApi.recoverKey(password);
-              if (got) { setRevealed(got.rawPrivateKey); setPassword(''); }
+              try {
+                const got = await burnerApi.recoverKey(password);
+                if (got) { setRevealed(got.rawPrivateKey); setPassword(''); }
+              } catch {
+                // recoverKey has already recorded the reason; the panel renders
+                // it. Without this the rejection escapes as an unhandled one and
+                // the button simply does nothing.
+              }
             }}
           >
             {busy === 'recover' ? <Spinner /> : null} Reveal key

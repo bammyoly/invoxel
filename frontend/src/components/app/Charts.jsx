@@ -286,3 +286,5 @@ export function ChartCard({ title, hint, children, legend, className = '' }) {
 }
 
 export { PALETTE as CHART_COLORS };
+
+

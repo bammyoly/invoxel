@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatEther, formatUnits } from 'viem';
 import { TUSD8_DECIMALS } from '../../contracts';
@@ -63,7 +63,14 @@ export function RailBar({ rails }) {
 
 // ── Transactions ─────────────────────────────────────────────────────────────
 
-export function TxTable({ invoices, wallet, emptyHint }) {
+export function TxTable({ invoices, wallet, wallets, emptyHint }) {
+  // Both the main wallet and its burner count as "mine". Callers that pass a
+  // single `wallet` get the old behavior unchanged.
+  const myAddresses = useMemo(
+    () => [...new Set((wallets ?? (wallet ? [wallet] : [])).map((a) => a?.toLowerCase()).filter(Boolean))],
+    [wallet, wallets]
+  );
+
   if (!invoices?.length) {
     return (
       <Panel>
@@ -80,10 +87,7 @@ export function TxTable({ invoices, wallet, emptyHint }) {
             <tr className="border-b border-line">
               {['Description', 'Counterparty', 'Role', 'Status', 'Total', 'Settled', 'When', 'Tx'].map(
                 (h, i) => (
-                  <th
-                    key={h}
-                    className={`th ${i >= 4 && i <= 5 ? 'text-right' : ''}`}
-                  >
+                  <th key={h} className={`th ${i >= 4 && i <= 5 ? 'text-right' : ''}`}>
                     {h}
                   </th>
                 )
@@ -92,15 +96,29 @@ export function TxTable({ invoices, wallet, emptyHint }) {
           </thead>
           <tbody className="divide-y divide-line">
             {invoices.map((inv) => {
-                // In the explorer view the connected wallet is often not a
-                // party to the row at all. Labelling those "Issued" or
-                // "Received" would be a guess, so they get a neutral role and
-                // show the issuer as the counterparty.
-                const me = wallet?.toLowerCase();
-                const isCreator = inv.creator === me;
-                const isRecipient = inv.recipient === me;
-                const role = isCreator ? 'Issued' : isRecipient ? 'Received' : '—';
-                const counterparty = isCreator ? inv.recipient : inv.creator;
+              const isCreator = myAddresses.includes(inv.creator?.toLowerCase());
+              const isRecipient = myAddresses.includes(inv.recipient?.toLowerCase());
+
+              // An invoice issued by the burner and sent to the main wallet (or
+              // vice versa) is a transfer *within* the account — it gets its own
+              // badge rather than being counted as a normal issue or receive.
+              const internal = isCreator && isRecipient;
+              const role = internal
+                ? 'Both'
+                : isCreator
+                  ? 'Issued'
+                  : isRecipient
+                    ? 'Received'
+                    : '—';
+
+              // In the explorer view the connected wallet is not a party at all;
+              // neutral role, issuer shown as the counterparty.
+              const counterparty = internal
+                ? null
+                : isCreator
+                  ? inv.recipient
+                  : inv.creator;
+
               return (
                 <tr key={inv.id} className="row-hover">
                   <td className="px-4 py-3">
@@ -112,23 +130,27 @@ export function TxTable({ invoices, wallet, emptyHint }) {
                     </p>
                   </td>
                   <td className="px-4 py-3">
-                    <a
-                      href={addressUrl(counterparty)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] text-accent hover:text-accent"
-                    >
-                      {short(counterparty, 5)}
-                    </a>
+                    {internal ? (
+                      <span className="text-[11px] text-quiet">Internal</span>
+                    ) : (
+                      <a
+                        href={addressUrl(counterparty)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] text-accent hover:text-accent"
+                      >
+                        {short(counterparty, 5)}
+                      </a>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span
                       className={`border px-1.5 py-0.5 text-[9px] uppercase tracking-wider ${
-                        role === 'Issued'
+                        role === 'Issued' || role === 'Both'
                           ? 'border-accent/30 text-accent'
                           : role === 'Received'
-                          ? 'border-line-strong text-ink-soft'
-                          : 'border-line text-quiet'
+                            ? 'border-line-strong text-ink-soft'
+                            : 'border-line text-quiet'
                       }`}
                     >
                       {role}
@@ -300,3 +322,5 @@ export function ExportTab({ dashboard, invoices, wallet }) {
     </div>
   );
 }
+
+

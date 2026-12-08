@@ -10,8 +10,10 @@ import QrCode from '../components/app/QrCode';
 import ConnectWallet from '../components/ConnectWallet';
 import { Alert, Field, PageHeader, Panel, SegmentedTabs, Spinner, CopyButton } from '../components/ui';
 
+
 const MAX_ITEMS = 50;
 const blankItem = () => ({ key: crypto.randomUUID(), description: '', amount: '' });
+
 
 const DUE_PRESETS = [
   { label: 'None', days: 0 },
@@ -19,6 +21,7 @@ const DUE_PRESETS = [
   { label: '14 days', days: 14 },
   { label: '30 days', days: 30 },
 ];
+
 
 /** Sum line items without ever going through a float. */
 function sumItems(items) {
@@ -34,6 +37,7 @@ function sumItems(items) {
   return total;
 }
 
+
 function validAmount(v) {
   const s = String(v ?? '').trim();
   if (!s) return 'Required';
@@ -45,6 +49,7 @@ function validAmount(v) {
   }
   return null;
 }
+
 
 export default function CreateInvoice() {
   const { address, isConnected } = useAccount();
@@ -190,6 +195,13 @@ export default function CreateInvoice() {
 
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
 
+      // A mined receipt is not a successful one. Without this check a revert
+      // falls through to event decoding, finds nothing, and shows a success
+      // screen with no invoice id, no link, and no QR code.
+      if (receipt.status !== 'success') {
+        throw new Error('The invoice transaction reverted.');
+      }
+
       // Pull the id straight from the receipt — waiting on the indexer here
       // would make the success screen feel broken for ~12 seconds.
       let invoiceId = null;
@@ -221,7 +233,16 @@ export default function CreateInvoice() {
 
   // ── Success ──────────────────────────────────────────────────────────────
   if (result) {
-    const payLink = `${window.location.origin}/app/pay/${result.invoiceId}`;
+    // The id comes back as a bigint from the event (or whatever the burner
+    // hook returns). Normalize once: everything downstream — the URL, the
+    // copy button, the QR payload — wants a string, and a missing id must
+    // never become the literal path "/app/pay/null".
+    const hasInvoiceId = result.invoiceId !== null && result.invoiceId !== undefined;
+    const invoiceId = hasInvoiceId ? String(result.invoiceId) : null;
+    const payLink = invoiceId
+      ? `${window.location.origin}/app/pay/${encodeURIComponent(invoiceId)}`
+      : null;
+
     return (
       <div className="mx-auto max-w-3xl px-4 py-16">
         <PageHeader eyebrow="Invoice created" title="On-chain and payable." />
@@ -234,31 +255,59 @@ export default function CreateInvoice() {
             </p>
           </div>
 
-          <div>
-            <p className="label mb-1">Invoice ID</p>
-            <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate border border-line bg-ink-950 px-3 py-2 text-[11px] text-ink-soft">
-                {result.invoiceId}
-              </code>
-              <CopyButton value={result.invoiceId} />
-            </div>
-          </div>
+          {invoiceId && payLink ? (
+            <>
+              <div>
+                <p className="label mb-1">Invoice ID</p>
+                <div className="flex items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate border border-line bg-ink-950 px-3 py-2 text-[11px] text-ink-soft">
+                    {invoiceId}
+                  </code>
+                  <CopyButton value={invoiceId} />
+                </div>
+              </div>
 
-          <div>
-            <p className="label mb-1">Share this link with the payer</p>
-            <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate border border-line bg-ink-950 px-3 py-2 text-[11px] text-accent">
-                {payLink}
-              </code>
-              <CopyButton value={payLink} label="Copy link" />
-            </div>
-            <p className="mt-2 text-[10px] text-quiet">
-              They can settle without holding any tQDAY — the gasless rail is the default.
-            </p>
-          </div>
+              <div>
+                <p className="label mb-1">Share this link with the payer</p>
+                <div className="flex items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate border border-line bg-ink-950 px-3 py-2 text-[11px] text-accent">
+                    {payLink}
+                  </code>
+                  <CopyButton value={payLink} label="Copy link" />
+                </div>
+                <p className="mt-2 text-[10px] text-quiet">
+                  They can settle without holding any tQDAY — the gasless rail is the default.
+                </p>
+              </div>
+
+              {/* The QR is rendered, not just imported — that was the bug.
+                  Same link as above, for a payer standing next to you. */}
+              <div className="border-t border-line pt-5">
+                <p className="label mb-3">Scan to pay</p>
+                <div className="flex justify-center">
+                  <QrCode
+                    value={payLink}
+                    size={224}
+                    caption="Point a camera at it to open the invoice and pay."
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <Alert kind="warn" title="Invoice ID not found">
+              The transaction went through, but the creation event could not be
+              decoded, so there is no link or QR code to share yet. Open the
+              transaction below to confirm it, then find the invoice on your
+              dashboard.
+            </Alert>
+          )}
 
           <div className="flex flex-wrap gap-3 pt-2">
-            <Link to={`/app/pay/${result.invoiceId}`} className="btn-primary">View invoice</Link>
+            {invoiceId && (
+              <Link to={`/app/pay/${encodeURIComponent(invoiceId)}`} className="btn-primary">
+                View invoice
+              </Link>
+            )}
             <a href={txUrl(result.hash)} target="_blank" rel="noreferrer" className="btn-ghost">
               Transaction
             </a>
@@ -337,6 +386,20 @@ export default function CreateInvoice() {
                     ? `${Number(formatEther(BigInt(burner.balances.tQDAY))).toFixed(5)} tQDAY`
                     : 'loading balances'}
                 </p>
+
+                {/* Issuing is a transaction *from* the burner, so it needs gas.
+                    Without this the only clue is a failed submit — say it first. */}
+                {burner.balances && !burner.balances.canSendTransactions && (
+                  <Alert kind="warn" title="This burner has no gas">
+                    Issuing an invoice is a transaction from the burner, so it needs
+                    tQDAY. Fund it under{' '}
+                    <Link to="/app/automation" className="text-accent underline">
+                      Automation → Funding
+                    </Link>
+                    , or create this invoice from your main wallet instead. Paying
+                    one is unaffected — that is gasless.
+                  </Alert>
+                )}
               </div>
             )
           ) : (

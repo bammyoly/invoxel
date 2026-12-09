@@ -105,15 +105,16 @@ async function provisionFixture(wallet, rawWalletKey) {
     return j;
   };
 
-  // A fresh burner each time; remove any previous one first so the fixture is
-  // reproducible rather than depending on what a past run left behind.
+  // Never remove an existing burner. It can hold real funds and its key may
+  // exist in no backup, so there is no version of this that is safe to delete.
+  // If one is already here the fixture is not ours to recreate — stop, and let
+  // the caller point at a different wallet or clear it themselves.
   const existing = await fetch(`${API_URL}/api/burner?wallet=${account.address.toLowerCase()}`).then((r) => r.json());
   if (existing.exists) {
-    await send(`/burner?wallet=${account.address.toLowerCase()}`, {
-      method: 'DELETE',
-      body: { wallet: account.address },
-      headers: await proof(),
-    }).catch((e) => console.log(`   ⚠ could not clear the old burner: ${e.message}`));
+    throw new Error(
+      `${account.address} already has a burner. This suite will not remove it — ` +
+        'use a different INVOXEL_TEST_WALLET_KEY, or clear it yourself from the dashboard.'
+    );
   }
 
   const burnerKey = generatePrivateKey();
@@ -594,10 +595,13 @@ async function main() {
     check('the API key itself is not revoked', Boolean(keySurvives),
       'Telegram and anything else on that key keep working');
 
-    // Leave nothing behind for the next run.
+    // Tidy the rows this run created. Deliberately not the burner wallets:
+    // they are left in place. They are fixed test-only addresses, reused by an
+    // upsert on the next run, so they do not accumulate — and a rule that says
+    // a test never removes a burner is worth having without exceptions, even
+    // for burners the test made itself.
     await prisma.oAuthCredential.deleteMany({ where: { key: strangerCred.key } });
     await prisma.apiKey.deleteMany({ where: { id: { in: [mineKey.id, strangerKey.id] } } });
-    await prisma.burnerWallet.deleteMany({ where: { wallet: { in: [mine, stranger] } } });
   }
 
   console.log(

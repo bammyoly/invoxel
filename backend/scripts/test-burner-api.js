@@ -39,10 +39,23 @@ const chain = defineChain({
 });
 const pub = createPublicClient({ chain, transport: http(addresses.rpcUrl) });
 
-const owner = privateKeyToAccount(process.env.RELAYER_KEY.startsWith('0x')
+// A fresh throwaway owner on every run.
+//
+// This suite used to delete and recreate the burner under the configured test
+// wallet so its fixture would be deterministic — which also destroyed whatever
+// burner and API keys a person had already created there. A burner can hold
+// real funds and its key may exist in no backup anywhere, so a test must never
+// be able to remove one. A per-run address cannot collide with a real user, so
+// nothing needs clearing and nothing is ever at risk.
+const owner = privateKeyToAccount(generatePrivateKey());
+const ownerWallet = createWalletClient({ account: owner, chain, transport: http(addresses.rpcUrl) });
+
+// The configured key pays for gas and tokens. It is no longer the subject of
+// the suite, so its own burner and keys are never touched.
+const funder = privateKeyToAccount(process.env.RELAYER_KEY.startsWith('0x')
   ? process.env.RELAYER_KEY
   : `0x${process.env.RELAYER_KEY}`);
-const ownerWallet = createWalletClient({ account: owner, chain, transport: http(addresses.rpcUrl) });
+const funderWallet = createWalletClient({ account: funder, chain, transport: http(addresses.rpcUrl) });
 
 let failures = 0;
 const say = (s) => console.log(`\n── ${s}`);
@@ -51,6 +64,17 @@ function check(label, cond, detail = '') {
   if (cond) ok(`${label}${detail ? ` — ${detail}` : ''}`);
   else { failures++; console.error(`   ✗ ${label}${detail ? ` — ${detail}` : ''}`); }
 }
+
+/**
+ * Did requireWalletProof() accept the signature?
+ *
+ * The route used to probe this does more than verify a proof, so its final
+ * status also reflects whether a burner exists yet — 201 created, 403 already
+ * has one, 400 NO_BURNER not created yet. All three mean the signature was
+ * accepted and only 401 means it was not. A 5xx is a real failure and never
+ * counts as proof of anything.
+ */
+const accepted = (r) => r.status !== 401 && r.status < 500;
 
 /** Call the backend, returning { ok, status, body } instead of throwing. */
 async function call(path, { method = 'GET', body, headers = {} } = {}) {
@@ -76,6 +100,33 @@ async function main() {
   console.log(`owner   ${owner.address}`);
 
   const ownerLower = owner.address.toLowerCase();
+
+  // Gas and tokens for the throwaway owner, taken from the configured key.
+  // Everything below spends as the owner, exactly as a real user's session
+  // would — the only difference is that this owner is nobody's.
+  if ((await pub.getBalance({ address: owner.address })) < 10n ** 16n) {
+    const h = await funderWallet.sendTransaction({ to: owner.address, value: 5n * 10n ** 16n });
+    await pub.waitForTransactionReceipt({ hash: h });
+    ok('funded the throwaway owner with gas');
+  }
+
+  // Hand-encoded `transfer(address,uint256)`, so gifting does not need an ABI.
+  const funderTusd8 = await pub.readContract({
+    address: TOKEN,
+    abi: [{ type: 'function', name: 'balanceOf', stateMutability: 'view',
+            inputs: [{ name: '', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] }],
+    functionName: 'balanceOf',
+    args: [funder.address],
+  });
+  const gift = funderTusd8 > USD(1) ? USD(1) : funderTusd8;
+  if (gift > 0n) {
+    const data = `0xa9059cbb${owner.address.slice(2).toLowerCase().padStart(64, '0')}${gift.toString(16).padStart(64, '0')}`;
+    const h = await funderWallet.sendTransaction({ to: TOKEN, data });
+    await pub.waitForTransactionReceipt({ hash: h });
+    ok(`funded the throwaway owner with ${fmt(gift)} tUSD8`);
+  } else {
+    console.log('   ⚠ configured key holds no tUSD8 — payment sections will skip');
+  }
 
   // ═════ 1. Wallet ownership proof ══════════════════════════════════════════
   say('1. Wallet ownership proof');
@@ -123,7 +174,7 @@ async function main() {
   });
   check(
     'proof survives an address spelling change',
-    mixedRes.status === 201 || mixedRes.status === 403, // 201 created, 403 = already has a burner
+    accepted(mixedRes),
     `status ${mixedRes.status}${mixedRes.body.code ? ` ${mixedRes.body.code}` : ''}`
   );
 
@@ -140,7 +191,7 @@ async function main() {
   });
   check(
     'proof survives the spelling change in reverse',
-    revRes.status === 201 || revRes.status === 403,
+    accepted(revRes),
     `status ${revRes.status}${revRes.body.code ? ` ${revRes.body.code}` : ''}`
   );
 
@@ -152,13 +203,16 @@ async function main() {
   const burnerKey = generatePrivateKey();
   const burnerAccount = privateKeyToAccount(burnerKey);
 
+  // The owner is a fresh address, so there is nothing here to clear. If there
+  // ever is, this suite stops rather than removes it — a burner can hold real
+  // funds and its key may exist in no backup, and no test is worth that.
   const existing = await call(`/burner?wallet=${ownerLower}`);
   if (existing.body.exists) {
-    const del = await call(`/burner?wallet=${ownerLower}`, {
-      method: 'DELETE', body: { wallet: ownerLower }, headers: await proof(ownerLower),
-    });
-    ok(`cleared previous test burner (${del.status})`);
+    check('fresh owner has no pre-existing burner', false,
+      'refusing to continue — this suite never deletes a burner');
+    return;
   }
+  check('fresh owner has no pre-existing burner', true, 'nothing to clear');
 
   const created = await call('/burner/create', {
     method: 'POST',

@@ -30,7 +30,11 @@ function check(label, cond, detail = '') {
 }
 
 const CHAT_ID = '7700000001';
-const owner = privateKeyToAccount(process.env.RELAYER_KEY.startsWith('0x')
+// A fresh throwaway owner each run, so the account starts genuinely empty and
+// nothing a person created is ever touched. The configured key pays for gas and
+// is never the subject of the suite.
+const owner = privateKeyToAccount(generatePrivateKey());
+const funder = privateKeyToAccount(process.env.RELAYER_KEY.startsWith('0x')
   ? process.env.RELAYER_KEY : `0x${process.env.RELAYER_KEY}`);
 const ownerLower = owner.address.toLowerCase();
 
@@ -159,18 +163,26 @@ async function main() {
   // ═════ 3. API key registration ═══════════════════════════════════════════
   say('3. Registering an API key from chat');
 
-  // Ensure a burner exists, then mint a key against it.
-  await prisma.burnerWallet.deleteMany({ where: { wallet: ownerLower } });
+  // Ensure a burner exists, then mint a key against it. Upserted rather than
+  // deleted and recreated: a burner can hold real funds and its key may exist
+  // in no backup, so nothing in a test may remove one. A row that is already
+  // here is kept exactly as it is — including its key material.
   const burnerKey = generatePrivateKey();
   const burnerAccount = privateKeyToAccount(burnerKey);
-  await prisma.burnerWallet.create({
-    data: {
+  const burnerRow = await prisma.burnerWallet.upsert({
+    where: { wallet: ownerLower },
+    create: {
       wallet: ownerLower,
       burnerAddress: burnerAccount.address.toLowerCase(),
       encryptedKeyUser: 'v1.AAAA.AAAA.AAAA',
       encryptedKeyServer: encryptForServer(burnerKey),
       automationEnabled: true,
       createdAt: BigInt(Math.floor(Date.now() / 1000)),
+    },
+    update: {
+      // Only automation is turned back on, so the assertions below are
+      // deterministic. Everything else, keys included, is left untouched.
+      automationEnabled: true,
     },
   });
 
@@ -221,9 +233,13 @@ async function main() {
   // Give the burner gas so it can actually issue one.
   const rpc = process.env.AEVUM_RPC_URL || 'https://rpc-test.qday.info';
   const pub = createPublicClient({ transport: http(rpc) });
-  const ownerWallet = createWalletClient({ account: owner, transport: http(rpc) });
-  const fund = await ownerWallet.sendTransaction({
-    to: burnerAccount.address, value: 10n ** 16n,
+  // Gas comes from the configured key. The throwaway owner holds none and needs
+  // none — every command it runs is a read or an action the server signs.
+  const funderWallet = createWalletClient({ account: funder, transport: http(rpc) });
+  const fund = await funderWallet.sendTransaction({
+    // The burner that is actually registered, which is not necessarily the one
+    // generated just above — an existing row is left as it is.
+    to: burnerRow.burnerAddress, value: 10n ** 16n,
   });
   await pub.waitForTransactionReceipt({ hash: fund });
 

@@ -163,13 +163,63 @@ mcpRouter.get(
     const wallet = String(req.query.wallet ?? '').toLowerCase();
     if (!wallet) throw badRequest('Expected ?wallet=0x…');
 
+    const { hasWalletAccess } = await import('../mcp/oauth.js');
+
+    // Live state, not history. Deriving this from "a connect event once
+    // happened" is what left the badge stuck on Connected after the connector
+    // was removed in Claude — that row never goes away. A credential that still
+    // exists is a connection that still works, and revoking one flips this the
+    // instant it happens.
+    const connected = await hasWalletAccess(wallet);
+
     const last = await prisma.agentAction.findFirst({
       where: { wallet, tool: 'mcp_connect' },
       orderBy: { createdAt: 'desc' },
-      select: { id: true },
+      select: { createdAt: true },
     });
 
-    res.json({ connected: Boolean(last) });
+    const seenAt = last ? last.createdAt.getTime() : null;
+
+    // Truncated to the hour. The badge wants to say "recently" or "a while
+    // ago"; it does not need the exact second, and this endpoint is unauthenticated.
+    let lastSeenAt = null;
+    if (seenAt !== null) {
+      const d = new Date(seenAt);
+      d.setMinutes(0, 0, 0);
+      lastSeenAt = d.toISOString();
+    }
+
+    res.json({
+      connected,
+      recentlyActive: seenAt !== null && Date.now() - seenAt < 24 * 60 * 60 * 1000,
+      lastSeenAt,
+    });
+  })
+);
+
+/**
+ * POST /api/mcp/disconnect
+ *
+ * Revokes the connector credentials for this wallet.
+ *
+ * Removing the connector inside Claude tells us nothing — there is no callback
+ * — so the token we minted would otherwise stay usable until it expired. This
+ * is what makes "disconnected" true rather than merely displayed. Scoped to the
+ * connector alone: revoking the API key would also stop Telegram and anything
+ * else acting through it, which is not what disconnecting Claude means.
+ */
+mcpRouter.post(
+  '/disconnect',
+  requireWalletProof(),
+  asyncRoute(async (req, res) => {
+    const { revokeWalletAccess } = await import('../mcp/oauth.js');
+    const revoked = await revokeWalletAccess(req.proofWallet);
+
+    res.json({
+      ok: true,
+      revoked,
+      note: 'Token revoked on this side. Remove the connector in Claude too — it still holds the link.',
+    });
   })
 );
 

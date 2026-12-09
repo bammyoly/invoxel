@@ -271,4 +271,62 @@ function computeChallenge(verifier) {
 // backend — not at the web app, which serves no OAuth routes at all.
 const approvalBaseUrl = oauthBaseUrl;
 
+/**
+ * Credentials that belong to one wallet's Claude connection.
+ *
+ * `mcp-link` records the wallet outright; the tokens issued after the OAuth
+ * handshake carry the key they act through instead, so both shapes have to be
+ * matched. The payload is a JSON string with no index over it, but the table is
+ * small and filtering here keeps the rule in one readable place rather than
+ * spread across string matching in SQL.
+ */
+async function walletCredentials(wallet) {
+  const owner = String(wallet).toLowerCase();
+
+  const keyRows = await prisma.apiKey.findMany({ where: { wallet: owner }, select: { id: true } });
+  const apiKeyIds = new Set(keyRows.map((k) => k.id));
+
+  const rows = await prisma.oAuthCredential.findMany({
+    where: { kind: { in: ['mcp-link', 'access', 'refresh'] } },
+    select: { kind: true, key: true, payload: true },
+  });
+
+  return rows.filter((row) => {
+    let payload;
+    try {
+      payload = JSON.parse(row.payload);
+    } catch {
+      return false;
+    }
+    if (payload?.wallet && String(payload.wallet).toLowerCase() === owner) return true;
+    return Boolean(payload?.apiKeyId && apiKeyIds.has(payload.apiKeyId));
+  });
+}
+
+/** Is there a connector credential for this wallet that still works? */
+export async function hasWalletAccess(wallet) {
+  return (await walletCredentials(wallet)).length > 0;
+}
+
+/**
+ * Cut a wallet's Claude connection off at the server.
+ *
+ * Removing the connector inside Claude tells us nothing — there is no callback
+ * — so a token we issued would otherwise stay valid until it expired. This is
+ * what makes "disconnected" true rather than merely displayed.
+ *
+ * Deliberately scoped to the connector's own credentials. Revoking the API key
+ * would work too, but it would also stop Telegram and everything else acting
+ * through that key, which is not what someone disconnecting Claude asked for.
+ */
+export async function revokeWalletAccess(wallet) {
+  const doomed = await walletCredentials(wallet);
+  if (doomed.length === 0) return 0;
+
+  await prisma.oAuthCredential.deleteMany({
+    where: { OR: doomed.map((d) => ({ kind: d.kind, key: d.key })) },
+  });
+  return doomed.length;
+}
+
 export { computeChallenge, issueTokens, get, put };

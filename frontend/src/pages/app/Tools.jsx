@@ -7,7 +7,7 @@ import TelegramPanel from '../../components/TelegramPanel';
 import { Alert, Spinner } from '../../components/ui';
 import { useBurner } from '../../hooks/useBurner';
 import { useTelegram } from '../../hooks/useTelegram';
-import { apiMcpConnect, apiMcpStatus } from '../../lib/api';
+import { apiMcpConnect, apiMcpDisconnect, apiMcpStatus } from '../../lib/api';
 import { proofHeaders } from '../../lib/walletProof';
 
 /**
@@ -208,7 +208,12 @@ export default function Tools() {
 
       <div className="mt-6">
         {selected === 'claude' ? (
-          <ClaudeConnector wallet={address} burnerApi={burnerApi} />
+          <ClaudeConnector
+            wallet={address}
+            burnerApi={burnerApi}
+            status={mcpStatus}
+            onStatusChange={refreshAll}
+          />
         ) : (
           <>
             <PanelHeading
@@ -239,12 +244,28 @@ function PanelHeading({ title, subtitle }) {
  * wallet already has, so the only things this panel can show you are whether
  * you are ready to connect and whether Claude has reached you.
  */
-function ClaudeConnector({ wallet, burnerApi }) {
+/**
+ * Coarse recency, from a timestamp the server has already truncated to the
+ * hour. "Two hours ago" is what the badge needs; the exact second would say
+ * more than anyone looking at this panel wants to publish.
+ */
+function ago(iso) {
+  if (!iso) return 'earlier';
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 60) return `${Math.max(mins, 1)} minute${mins === 1 ? '' : 's'} ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+
+function ClaudeConnector({ wallet, burnerApi, status, onStatusChange }) {
   const { signMessageAsync } = useSignMessage();
   const [link, setLink] = useState(null);
-  const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [copied, setCopied] = useState('');
 
   const activeKeys = burnerApi.keys.filter((k) => !k.revokedAt);
@@ -255,22 +276,6 @@ function ClaudeConnector({ wallet, burnerApi }) {
   // signature on every visit — so "has this wallet got a key?" is answered by
   // the connect call, which is the thing that needed to know anyway.
   const [noKey, setNoKey] = useState(false);
-
-  // Poll for a real connection rather than assuming one after the link is
-  // copied — "connected" has to mean Claude reached us.
-  useEffect(() => {
-    if (!wallet) return;
-    let cancelled = false;
-
-    const read = () =>
-      apiMcpStatus(wallet)
-        .then((s) => { if (!cancelled) setStatus(s); })
-        .catch(() => {});
-
-    read();
-    const t = setInterval(read, 8000);
-    return () => { cancelled = true; clearInterval(t); };
-  }, [wallet]);
 
   async function onConnect() {
     setError('');
@@ -291,6 +296,31 @@ function ClaudeConnector({ wallet, burnerApi }) {
     }
   }
 
+  /**
+   * Revoke the connector's credentials on our side.
+   *
+   * Removing the connector in Claude does not reach us, so the token we minted
+   * would keep working until it expired. This is what makes the state actually
+   * change rather than just the badge. The API key itself is left alone, so
+   * Telegram and anything else on it keeps working.
+   */
+  async function onDisconnect() {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const headers = await proofHeaders(wallet, signMessageAsync);
+      const res = await apiMcpDisconnect(wallet, headers);
+      setLink(null);
+      setNotice(res?.note || 'Disconnected.');
+      onStatusChange?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function copy(value) {
     navigator.clipboard?.writeText(value);
     setCopied('url');
@@ -304,6 +334,8 @@ function ClaudeConnector({ wallet, burnerApi }) {
         subtitle="One link connects it. It acts through your API key and its limits — Claude gets no special standing."
       />
 
+      {notice && <Alert kind="success">{notice}</Alert>}
+
       {error && <Alert kind="error">{error}</Alert>}
 
       {/* ── Status ───────────────────────────────────────────────────────── */}
@@ -311,14 +343,31 @@ function ClaudeConnector({ wallet, burnerApi }) {
         <div>
           <h3 className="text-[13px] font-semibold tracking-tight text-ink">Connection status</h3>
           <p className="mt-1 text-[11.5px] text-quiet">
-            {status?.connected
-              ? 'Claude has reached your INVOXEL server.'
-              : 'Not connected yet — generate a link below.'}
+            {!status
+              ? 'Checking…'
+              : !status.connected
+                ? 'Not connected — generate a link below.'
+                : status.recentlyActive
+                  ? 'Claude can reach your INVOXEL server.'
+                  : `Connected, but idle — last activity ${ago(status.lastSeenAt)}.`}
           </p>
         </div>
-        <span className={`chip ${status?.connected ? 'chip-ok' : 'chip-warn'}`}>
-          {status?.connected ? 'Connected' : 'Not connected'}
-        </span>
+
+        <div className="flex items-center gap-2">
+          {status?.connected && (
+            <button
+              type="button"
+              onClick={onDisconnect}
+              disabled={busy}
+              className="btn-ghost btn-sm"
+            >
+              {busy ? 'Working…' : 'Disconnect'}
+            </button>
+          )}
+          <span className={`chip ${status?.connected ? 'chip-ok' : 'chip-warn'}`}>
+            {status?.connected ? 'Connected' : 'Not connected'}
+          </span>
+        </div>
       </section>
 
       {/* ── Readiness ────────────────────────────────────────────────────── */}

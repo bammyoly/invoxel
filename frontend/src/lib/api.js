@@ -129,8 +129,26 @@ export const apiMcpConnect = (wallet, headers) =>
   );
 
 /**
- * Has Claude actually reached the endpoint? Inferred from the audit trail
- * rather than from someone pressing a button and hoping.
+ * Is there a working connector credential for this wallet?
+ *
+ * Live state — a credential that still exists — rather than "a connect event
+ * once happened". The historical reading never goes away, which is what left
+ * the badge stuck on Connected after the connector was removed in Claude.
  */
 export const apiMcpStatus = (wallet) =>
   request(`/mcp/status?wallet=${wallet.toLowerCase()}`);
+
+/**
+ * Cut Claude off at the server.
+ *
+ * Removing the connector inside Claude does not reach us, so the token we
+ * minted stays usable until it expires. This revokes it immediately — and
+ * deliberately leaves the API key alone, so Telegram and anything else on that
+ * key keeps working.
+ */
+export const apiMcpDisconnect = (wallet, headers) =>
+  signedRequest(
+    '/mcp/disconnect',
+    { method: 'POST', body: JSON.stringify({ wallet: wallet.toLowerCase() }) },
+    headers
+  );

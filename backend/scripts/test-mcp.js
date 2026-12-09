@@ -23,6 +23,8 @@ import 'dotenv/config';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { linkReachability } from '../src/api/mcp.js';
+import { hasWalletAccess, revokeWalletAccess } from '../src/mcp/oauth.js';
+import { prisma } from '../src/db/client.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createPublicClient, createWalletClient, http } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -508,6 +510,94 @@ async function main() {
         r.warning ? r.warning.slice(0, 48) + '…' : 'ok'
       );
     }
+  }
+
+  // ═════ 6. Disconnect revokes the connector — and only the connector ═════
+  //
+  // Removing the connector inside Claude gives us no signal at all, so the
+  // token we minted would otherwise stay usable until it expired. The property
+  // worth pinning is the negative one: cutting one wallet off must leave every
+  // other wallet, and every other thing that key does, completely alone.
+  say('6. Disconnect');
+  {
+    const mine = '0x' + 'cd'.repeat(20);
+    const stranger = '0x' + 'ab'.repeat(20);
+
+    const stamp = Date.now();
+
+    // ApiKey.wallet is a real foreign key, so the owner has to exist first —
+    // which is also the shape the app creates. Upserted rather than created,
+    // so a run that failed part-way through does not poison the next one.
+    const mkBurner = (wallet) =>
+      prisma.burnerWallet.upsert({
+        where: { wallet },
+        create: {
+          wallet,
+          burnerAddress: `0x${wallet.slice(2, 12)}${String(stamp).padStart(54, '0')}`.slice(0, 42),
+          encryptedKeyUser: 'test-only',
+          createdAt: BigInt(Math.floor(stamp / 1000)),
+        },
+        update: {},
+      });
+
+    const mkKey = (wallet) =>
+      prisma.apiKey.create({
+        data: {
+          wallet,
+          keyHash: `test-${wallet}-${stamp}-${Math.random().toString(36).slice(2)}`,
+          maxAmountUsd: 1,
+          dailyLimitUsd: 1,
+          usageResetAt: BigInt(stamp),
+          createdAt: BigInt(Math.floor(stamp / 1000)),
+        },
+      });
+
+    // Sweep anything a previous failed run left behind. The counts asserted
+    // below have to describe this run, not the sum of every run so far.
+    await prisma.oAuthCredential.deleteMany({ where: { key: { startsWith: 't-' } } });
+    await prisma.apiKey.deleteMany({ where: { keyHash: { startsWith: 'test-' } } });
+
+    await mkBurner(mine);
+    await mkBurner(stranger);
+    const mineKey = await mkKey(mine);
+    const strangerKey = await mkKey(stranger);
+
+    // All three shapes the handshake produces: the link token names the wallet
+    // outright, the access and refresh tokens name the key they act through.
+    const mk = (kind, payload) =>
+      prisma.oAuthCredential.create({
+        data: {
+          kind,
+          key: `t-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          payload: JSON.stringify(payload),
+          issuedAt: BigInt(Date.now()),
+        },
+      });
+
+    await mk('mcp-link', { wallet: mine, apiKeyId: mineKey.id });
+    await mk('access', { apiKeyId: mineKey.id });
+    await mk('refresh', { apiKeyId: mineKey.id });
+    const strangerCred = await mk('access', { apiKeyId: strangerKey.id });
+
+    check('a live credential counts as connected', (await hasWalletAccess(mine)) === true);
+
+    const revoked = await revokeWalletAccess(mine);
+    check('disconnect revokes the connector credentials', revoked === 3, `${revoked} revoked`);
+    check('the wallet is no longer connected', (await hasWalletAccess(mine)) === false);
+
+    const survivor = await prisma.oAuthCredential.findUnique({
+      where: { kind_key: { kind: strangerCred.kind, key: strangerCred.key } },
+    });
+    check('another wallet is left completely alone', Boolean(survivor), 'unrelated credential survives');
+
+    const keySurvives = await prisma.apiKey.findUnique({ where: { id: mineKey.id } });
+    check('the API key itself is not revoked', Boolean(keySurvives),
+      'Telegram and anything else on that key keep working');
+
+    // Leave nothing behind for the next run.
+    await prisma.oAuthCredential.deleteMany({ where: { key: strangerCred.key } });
+    await prisma.apiKey.deleteMany({ where: { id: { in: [mineKey.id, strangerKey.id] } } });
+    await prisma.burnerWallet.deleteMany({ where: { wallet: { in: [mine, stranger] } } });
   }
 
   console.log(

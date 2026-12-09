@@ -23,6 +23,46 @@ import { isValidPrivateKey, passwordProblem } from '../../lib/burnerCrypto';
 
 const SECTIONS = ['Wallet', 'Funding', 'API keys'];
 
+/**
+ * Re-reads balances from the chain.
+ *
+ * Only rendered once a burner exists — there is nothing to refresh before that.
+ * It matters because balances also move from outside the app: tQDAY arrives from
+ * a faucet, or an external transfer lands, and the figures on screen stay where
+ * they were until something asks again. That reads as "the transfer failed".
+ */
+function RefreshBalanceButton({ burnerApi }) {
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label="Refresh burner balance"
+      className="btn-ghost btn-sm inline-flex items-center gap-1.5"
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await burnerApi.refresh();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <svg
+        width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden
+        className={busy ? 'animate-spin' : ''}
+      >
+        <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M13.5 2v3.2h-3.2" stroke="currentColor" strokeWidth="1.6"
+              strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {busy ? 'Refreshing…' : 'Refresh balance'}
+    </button>
+  );
+}
+
+
 export default function BurnerManager({ wallet, burnerApi }) {
   const [section, setSection] = useState('Wallet');
   const burner = burnerApi.burner;
@@ -228,9 +268,12 @@ function WalletSection({ wallet, burnerApi }) {
             </p>
           </div>
 
-          <span className={`chip ${on ? 'chip-ok' : 'chip-warn'}`}>
-            {on ? 'Automation active' : 'Automation frozen'}
-          </span>
+          <div className="flex items-center gap-2">
+            <RefreshBalanceButton burnerApi={burnerApi} />
+            <span className={`chip ${on ? 'chip-ok' : 'chip-warn'}`}>
+              {on ? 'Automation active' : 'Automation frozen'}
+            </span>
+          </div>
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -449,6 +492,9 @@ function FundingSection({ wallet, burnerApi }) {
 
       const hash = await sendTransactionAsync({ to: burner.burnerAddress, value, data });
       setNotice(`Sent ${amount} ${asset} to the burner — ${hash.slice(0, 16)}…`);
+      // Re-read the balances now that the transfer is in. Without this the
+      // figures sit where they were and the funding looks like it did nothing.
+      await burnerApi.refresh();
     } catch (e) {
       setNotice(`Funding failed: ${e.shortMessage || e.message}`);
     }
@@ -459,7 +505,10 @@ function FundingSection({ wallet, burnerApi }) {
       {notice && <Alert kind="info">{notice}</Alert>}
 
       <section className="panel p-7">
-        <h2 className="text-[15px] font-semibold tracking-tight text-ink">Fund the burner</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-[15px] font-semibold tracking-tight text-ink">Fund the burner</h2>
+          <RefreshBalanceButton burnerApi={burnerApi} />
+        </div>
         <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-quiet">
           Sent from the wallet you have connected. Issuing an invoice costs gas, so
           the burner needs tQDAY; paying one is gasless and only needs tUSD8.

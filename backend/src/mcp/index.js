@@ -11,7 +11,7 @@
  * Configuration is by environment, so a user can point one install at whatever
  * backend and key they have:
  *
- *   INVOXEL_API_URL  base URL of the INVOXEL API   (default http://127.0.0.1:3001)
+ *   INVOXEL_API_URL  base URL of the INVOXEL API   (default http://127.0.0.1:$PORT)
  *   INVOXEL_API_KEY  Bearer key, an `ivx_live_…` string from the dashboard
  *
  * The key authorises *capped intent*, not signing authority. The burner's
@@ -27,7 +27,16 @@ import { registerTools } from './tools.js';
 /** stderr only — stdout belongs to the JSON-RPC channel. */
 const log = (msg) => process.stderr.write(`[invoxel-mcp] ${msg}\n`);
 
-const API_URL = process.env.INVOXEL_API_URL || 'http://127.0.0.1:3001';
+// Resolved against the port the API actually binds, never a literal 3001.
+//
+// A host like Render assigns its own PORT, so a hardcoded fallback points the
+// tools at a port nothing is listening on — every call then fails with a
+// connection error rather than an answer, which is exactly what Claude reports
+// back to the user. Note that config.js cannot be imported to read this: it
+// calls process.exit on a partial environment, and this file also runs
+// standalone with nothing but these two variables set.
+const API_URL =
+  process.env.INVOXEL_API_URL || `http://127.0.0.1:${process.env.PORT || 3001}`;
 const API_KEY = process.env.INVOXEL_API_KEY || '';
 
 function validateConfig() {

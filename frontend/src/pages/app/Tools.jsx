@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAccount, useSignMessage } from 'wagmi';
 
@@ -49,12 +49,62 @@ function ToolIcon({ name }) {
   );
 }
 
+/** Refresh arrow. Turns while a refresh is in flight. */
+function RefreshIcon({ spinning }) {
+  return (
+    <svg
+      width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden
+      className={spinning ? 'animate-spin' : 'transition-transform duration-500'}
+    >
+      <path
+        d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"
+        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"
+      />
+      <path
+        d="M13.5 2v3.2h-3.2"
+        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+
 export default function Tools() {
   const { address, isConnected } = useAccount();
   const [selected, setSelected] = useState('claude');
 
   const burnerApi = useBurner(isConnected ? address : null);
   const telegram = useTelegram(isConnected ? address : null);
+
+  // Live connection state, held here rather than inside each card so the cards
+  // can show it without every one of them polling for itself.
+  const [mcpStatus, setMcpStatus] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const telegramRefresh = telegram.refresh;
+  const telegramLinked = Boolean(telegram.status?.linked);
+  const claudeConnected = Boolean(mcpStatus?.connected);
+
+  const refreshAll = useCallback(async () => {
+    if (!address) return;
+    setRefreshing(true);
+    await Promise.all([
+      apiMcpStatus(address).then(setMcpStatus).catch(() => {}),
+      Promise.resolve(telegramRefresh?.()).catch(() => {}),
+    ]);
+    setRefreshing(false);
+  }, [address, telegramRefresh]);
+
+  // Once something is connected the state can change without any action from
+  // the user — Claude connects in another tab, a chat gets unlinked — so poll
+  // slowly. Before that there is nothing to change and polling would be noise.
+  useEffect(() => {
+    if (!address) return undefined;
+    refreshAll();
+    if (!telegramLinked && !claudeConnected) return undefined;
+    const t = setInterval(refreshAll, 15_000);
+    return () => clearInterval(t);
+  }, [address, telegramLinked, claudeConnected, refreshAll]);
 
   const cards = [
     {
@@ -65,8 +115,8 @@ export default function Tools() {
       description:
         'Generate a link, paste it into Claude, done. It acts through your ' +
         'existing API key and its spending limits — nothing to copy.',
-      status: 'ready',
-      statusLabel: 'Connect',
+      status: claudeConnected ? 'connected' : 'ready',
+      statusLabel: claudeConnected ? 'Connected' : 'Connect',
     },
     {
       id: 'telegram',
@@ -76,8 +126,8 @@ export default function Tools() {
       description:
         'Create, review and settle invoices in chat — /create, /pay, ' +
         '/confirmpay — plus notifications and an audit trail.',
-      status: telegram.status?.linked ? 'connected' : 'ready',
-      statusLabel: telegram.status?.linked ? 'Connected' : 'Not linked',
+      status: telegramLinked ? 'connected' : 'ready',
+      statusLabel: telegramLinked ? 'Linked' : 'Not linked',
     },
   ];
 
@@ -95,6 +145,24 @@ export default function Tools() {
           </Alert>
         </div>
       )}
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[11px] text-quiet">
+          {telegramLinked || claudeConnected
+            ? 'Status refreshes on its own while something is connected.'
+            : 'Connect a service and its status will keep itself up to date.'}
+        </p>
+        <button
+          type="button"
+          onClick={refreshAll}
+          disabled={refreshing || !isConnected}
+          aria-label="Refresh connection status"
+          className="btn-ghost btn-sm inline-flex items-center gap-1.5"
+        >
+          <RefreshIcon spinning={refreshing} />
+          {refreshing ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         {cards.map((card) => {

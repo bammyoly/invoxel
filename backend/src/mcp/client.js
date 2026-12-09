@@ -138,7 +138,10 @@ export function explainError(err, ctx = {}) {
     case 'UNREACHABLE':
       return (
         `${err.message}. Nothing was created or paid. Check that the INVOXEL API ` +
-        `is running and that INVOXEL_API_URL points at it — currently ${err.url ?? 'unset'}.`
+        `is running and that INVOXEL_API_URL points at it — currently ${err.url ?? 'unset'}. ` +
+        `The port has to match where the API actually listens: 3001 locally, but a ` +
+        `host like Render assigns its own PORT, so set INVOXEL_API_URL to that. ` +
+        `If this server is remote, localhost is not your desktop — use the public URL.`
       );
     default:
       return err.message;

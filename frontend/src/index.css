@@ -505,6 +505,43 @@
   }
 }
 
+
+@keyframes invx-progress {
+  from { width: 0%; }
+  to   { width: 100%; }
+}
+
+@keyframes invx-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes invx-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+@keyframes invx-caret {
+  50% { opacity: 0; }
+}
+
+.invx-fade-up { animation: invx-fade-up 0.45s ease-out both; }
+.invx-pulse   { animation: invx-pulse 1.8s ease-in-out infinite; }
+.invx-caret   { animation: invx-caret 1s steps(1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .invx-fade-up,
+  .invx-pulse,
+  .invx-caret {
+    animation: none;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+
 /* The shadow the page casts on the one beneath as it swings open. It sweeps
    from the spine outward and fades, which is the cue that says "this just
    turned" rather than "this just reloaded". */

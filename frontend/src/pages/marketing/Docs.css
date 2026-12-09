@@ -1,0 +1,621 @@
+/* ─────────────────────────────────────────────────────────────
+   Docs, the book reader.
+
+   Scoped under .dx- so it does not collide with the older .book
+   rules in the global stylesheet. Colours come from the existing
+   theme variables, so the book follows the rest of the site.
+   ───────────────────────────────────────────────────────────── */
+
+
+/* ── Shell ──────────────────────────────────────────────────── */
+
+.dx-book {
+  --dx-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --dx-grain: radial-gradient(circle at 1px 1px, rgba(127, 127, 127, 0.07) 1px, transparent 0);
+  position: relative;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.dx-board {
+  position: relative;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--inset), var(--canvas));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 50px 90px -50px rgba(0, 0, 0, 0.7),
+    0 20px 40px -24px rgba(0, 0, 0, 0.5);
+}
+
+.dx-spread {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The gutter. Only shown when the spread is two pages side by side. */
+.dx-spine {
+  display: none;
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 50%;
+  width: 80px;
+  margin-left: -40px;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.1) 38%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(0, 0, 0, 0.1) 62%,
+    transparent 100%
+  );
+}
+
+
+/* ── Sheets ─────────────────────────────────────────────────── */
+
+.dx-sheet,
+.dx-face {
+  background-color: var(--surface);
+  background-image: var(--dx-grain);
+  background-size: 6px 6px;
+}
+
+.dx-sheet {
+  position: relative;
+  border-radius: 8px 8px 0 0;
+}
+
+.dx-sheet--left {
+  box-shadow:
+    inset -18px 0 26px -20px rgba(0, 0, 0, 0.35),
+    -2px 0 0 var(--line);
+}
+
+.dx-sheet--right {
+  border-radius: 0 0 8px 8px;
+  box-shadow:
+    1px 1px 0 var(--line),
+    2px 2px 0 var(--line-strong),
+    14px 18px 30px -18px rgba(0, 0, 0, 0.55);
+}
+
+@media (min-width: 768px) {
+  .dx-spread {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .dx-spine {
+    display: block;
+  }
+
+  .dx-sheet {
+    height: min(74vh, 720px);
+  }
+
+  .dx-sheet--left {
+    border-radius: 8px 0 0 8px;
+  }
+
+  .dx-sheet--right {
+    border-radius: 0 8px 8px 0;
+  }
+}
+
+/* Each page is a flex column so the running head and folio stay put while
+   the body scrolls between them. */
+.dx-inner {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.dx-running {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 18px 44px 14px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.dx-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 36px 44px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.dx-folio {
+  flex: none;
+  padding: 12px 44px 16px;
+  text-align: center;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: var(--quiet);
+}
+
+@media (max-width: 767px) {
+  .dx-running,
+  .dx-folio {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+
+  .dx-scroll {
+    padding: 24px 22px 28px;
+  }
+}
+
+
+/* ── Text ───────────────────────────────────────────────────── */
+
+.dx-prose {
+  font-family: var(--dx-serif);
+  font-size: 16.5px;
+  line-height: 1.8;
+  color: var(--ink-soft);
+  max-width: 62ch;
+  text-wrap: pretty;
+  hyphens: auto;
+}
+
+@media (max-width: 767px) {
+  .dx-prose {
+    font-size: 15.5px;
+  }
+}
+
+.dx-prose > p:first-of-type::first-letter {
+  float: left;
+  margin: 0.06em 0.1em 0 0;
+  font-size: 3.5em;
+  line-height: 0.9;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.dx-prose p {
+  margin: 0 0 1.05em;
+}
+
+.dx-prose strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dx-prose em {
+  font-style: italic;
+  color: var(--ink);
+}
+
+.dx-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Section heads become small tracked labels with a hairline to the right. */
+.dx-prose h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin: 2.4em 0 0.85em;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.dx-prose h3:first-child {
+  margin-top: 0;
+}
+
+.dx-prose h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.dx-prose ul,
+.dx-prose ol {
+  margin: 0 0 1.2em;
+  padding: 0;
+  list-style: none;
+}
+
+.dx-prose li {
+  position: relative;
+  margin: 0.45em 0;
+  padding-left: 1.5em;
+}
+
+.dx-prose ul > li::before {
+  content: '';
+  position: absolute;
+  left: 0.2em;
+  top: 0.72em;
+  width: 0.6em;
+  height: 1px;
+  background: var(--accent);
+}
+
+.dx-prose ol {
+  counter-reset: dx-step;
+}
+
+.dx-prose ol > li {
+  counter-increment: dx-step;
+}
+
+.dx-prose ol > li::before {
+  content: counter(dx-step, decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  top: 0.3em;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--accent);
+}
+
+.dx-prose code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.84em;
+  color: var(--ink);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.1em 0.38em;
+}
+
+.dx-prose pre {
+  margin: 1.4em 0 1.8em;
+  padding: 16px 18px;
+  overflow-x: auto;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  border-radius: 6px;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+  scrollbar-width: thin;
+}
+
+.dx-prose pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+.dx-prose table {
+  width: 100%;
+  margin: 1.2em 0 1.8em;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dx-prose th {
+  padding: 0 10px 10px 0;
+  border-bottom: 1px solid var(--line-strong);
+  text-align: left;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.dx-prose td {
+  padding: 11px 10px 11px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  color: var(--ink-soft);
+}
+
+
+/* ── Title page (left) ──────────────────────────────────────── */
+
+.dx-left {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 44px;
+}
+
+@media (max-width: 767px) {
+  .dx-left {
+    gap: 20px;
+    padding: 28px 24px;
+  }
+}
+
+/* Outlined chapter number: a printed numeral rather than a UI badge. */
+.dx-chapter-no {
+  font-family: var(--dx-serif);
+  font-size: clamp(64px, 8vw, 96px);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--line-strong);
+}
+
+.dx-left-title {
+  margin-top: 18px;
+  font-family: var(--dx-serif);
+  font-size: clamp(2rem, 3.2vw, 2.75rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.dx-ornament {
+  display: block;
+  width: 56px;
+  height: 1px;
+  margin: 22px 0 20px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+}
+
+.dx-left-brief {
+  max-width: 36ch;
+  font-family: var(--dx-serif);
+  font-style: italic;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.dx-up {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 16px;
+  width: 100%;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.dx-up-label {
+  grid-column: 1;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.dx-up-title {
+  grid-column: 1;
+  font-family: var(--dx-serif);
+  font-size: 18px;
+  color: var(--ink);
+  transition: color 0.25s ease;
+}
+
+.dx-up svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  transition: transform 0.3s ease;
+}
+
+.dx-up:hover .dx-up-title {
+  color: var(--accent);
+}
+
+.dx-up:hover svg {
+  transform: translateX(4px);
+}
+
+
+/* ── Page turn ──────────────────────────────────────────────── */
+
+/* Darkens the destination page near the spine while the leaf is lifted. */
+.dx-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.12) 45%,
+    transparent 80%
+  );
+}
+
+/* The leaf. It hinges on its left edge, which sits on the spine. */
+.dx-leaf {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.dx-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Front: text, darkening toward the spine. */
+.dx-face--front {
+  border-radius: 0 8px 8px 0;
+}
+
+.dx-face--front::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.16), transparent 22%);
+}
+
+/* Back: the reverse of the leaf, blank, rotated so it reads correctly when seen. */
+.dx-face--back {
+  transform: rotateY(180deg);
+  border-radius: 8px 0 0 8px;
+}
+
+.dx-verso {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(270deg, rgba(0, 0, 0, 0.14), transparent 24%);
+}
+
+
+/* ── Corner (drag handle) ───────────────────────────────────── */
+
+.dx-corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.dx-corner:active {
+  cursor: grabbing;
+}
+
+/* The turned-up corner. It grows on hover to show the page can be lifted. */
+.dx-corner::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  background: linear-gradient(225deg, var(--surface) 0%, var(--line-strong) 100%);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  transition:
+    width 0.4s cubic-bezier(0.2, 0.7, 0.2, 1),
+    height 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.dx-corner:hover::before,
+.dx-corner:focus-visible::before {
+  width: 44px;
+  height: 44px;
+}
+
+.dx-corner:active::before {
+  width: 56px;
+  height: 56px;
+}
+
+.dx-corner:focus-visible {
+  outline: none;
+}
+
+@media (max-width: 767px) {
+  .dx-corner {
+    display: none;
+  }
+}
+
+
+/* ── Controls ───────────────────────────────────────────────── */
+
+.dx-dot {
+  height: 6px;
+  width: 12px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition:
+    width 0.4s cubic-bezier(0.2, 0.7, 0.2, 1),
+    background-color 0.3s ease,
+    opacity 0.3s ease;
+}
+
+.dx-dot:hover {
+  background: var(--accent);
+  opacity: 0.6;
+}
+
+.dx-dot.is-active {
+  width: 32px;
+  background: var(--accent);
+  opacity: 1;
+}
+
+.dx-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--inset);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+
+
+/* ── Motion ─────────────────────────────────────────────────── */
+
+@keyframes dx-fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.dx-fade {
+  animation: dx-fade 0.5s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dx-fade {
+    animation: none;
+  }
+
+  .dx-corner::before,
+  .dx-dot,
+  .dx-up-title,
+  .dx-up svg {
+    transition: none;
+  }
+}
